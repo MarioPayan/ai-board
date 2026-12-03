@@ -85,7 +85,7 @@ It only writes into a board directory that already exists and always exits 0, so
 | `D` | open the deck view (a list first when there are several decks) |
 | `q` | quit |
 
-The six-line header (title, status with counts, three slots for what needs attention, a rule) and the one-line footer keep the same shape. The footer shows every key in a fixed place, darker when it would do nothing, and `↓ N` or `end` on the right while the body scrolls. The mouse is on only in the deck view, so text selection keeps working on the board.
+The header (title, status with the non-zero counts, then labelled groups ON YOU, RUNNING, WAITING ON OTHERS, FAILED and ERRORS with at most six item rows, a `✓` line naming the empty ones, a rule) stays fixed above the body and grows with what is open. A pending item shows its age, yellow from 1 h and red from 4 h. The one-line footer keeps the same shape. The footer shows every key in a fixed place, darker when it would do nothing, and `↓ N` or `end` on the right while the body scrolls. The mouse is on only in the deck view, so text selection keeps working on the board.
 
 ## Decision decks
 

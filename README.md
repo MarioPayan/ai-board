@@ -49,7 +49,7 @@ Needs Go 1.26 or newer; the binary lands in `$(go env GOPATH)/bin`, which must b
 
 | | |
 |---|---|
-| **What needs you, first** | Six fixed header lines: decks to answer, failures, CI waits and running agents, with counts. They never scroll away |
+| **What needs you, first** | A fixed header of labelled groups: what is on you (with how long it has waited), running agents, CI waits, failures and errors, with counts. It grows with what is open and never scrolls away |
 | **Live** | Re-renders 150 ms after the files go quiet; elapsed times tick every second |
 | **Decisions in place** | `D` opens Claude's decision deck: pick, annotate, send. The answers land in a file and on your clipboard, and wake the session waiting on them |
 | **Plain files** | One directory per session of JSON, JSONL and Markdown. A file that fails to parse shows its error in place; the rest still renders |
