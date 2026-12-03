@@ -22,8 +22,11 @@ const usage = `usage:
   ai-board log [--kind K] <text>
   ai-board agent start <id> <name> [--expect MIN]
   ai-board agent stop <id> [--failed]
+  ai-board init <title> [--step TEXT]... [--active N] [--state S] [--text T] [--force] [--dir D]
+  ai-board title <text> [--dir D]
   ai-board step <index|text-prefix> <state> [--note T] [--link URL] [--dir D]
   ai-board step add <text> [--state S] [--dir D]
+  ai-board step rename <index|text-prefix> <text> [--dir D]
   ai-board status <done|working|waiting|blocked> <text> [--dir D]
   ai-board pending add <text> [--link URL] [--dir D]
   ai-board pending rm <index|text> [--dir D]
@@ -49,6 +52,12 @@ func main() {
 			return
 		case "agent":
 			exit(cmdAgent(os.Args[2:]))
+			return
+		case "init":
+			exit(cmdInit(os.Args[2:]))
+			return
+		case "title":
+			exit(cmdTitle(os.Args[2:]))
 			return
 		case "step":
 			exit(cmdStep(os.Args[2:]))
@@ -307,6 +316,17 @@ func cmdStep(args []string) error {
 		}
 		return board.AddStep(dir, text, state, time.Now())
 	}
+	if len(args) > 0 && args[0] == "rename" {
+		text := strings.TrimSpace(strings.Join(args[min(2, len(args)):], " "))
+		if len(args) < 3 || text == "" {
+			return errors.New("usage: ai-board step rename <index|text-prefix> <text> [--dir D]")
+		}
+		dir, err := boardDir(dirFlag)
+		if err != nil {
+			return err
+		}
+		return board.RenameStep(dir, args[1], text)
+	}
 	args, note, hasNote, err := takeFlag(args, "note", true)
 	if err != nil {
 		return err
@@ -323,6 +343,57 @@ func cmdStep(args []string) error {
 		return err
 	}
 	return board.SetStep(dir, args[0], args[1], ptrIf(hasNote, note), ptrIf(hasLink, link), time.Now())
+}
+
+func cmdInit(args []string) error {
+	const use = "usage: ai-board init <title> [--step TEXT]... [--active N] [--state S] [--text T] [--force] [--dir D]"
+	args, steps, err := takeAll(args, "step")
+	if err != nil {
+		return err
+	}
+	args, _, force, _ := takeFlag(args, "force", false)
+	args, fields, err := takeFields(args, "dir", "active", "state", "text")
+	if err != nil {
+		return err
+	}
+	title := strings.TrimSpace(strings.Join(args, " "))
+	if title == "" {
+		return errors.New(use)
+	}
+	active := 0
+	if a, ok := fields["active"]; ok {
+		if active, err = strconv.Atoi(a); err != nil || active < 1 {
+			return fmt.Errorf("--active: want a step number, got %q", a)
+		}
+	}
+	state, text := "working", "Starting"
+	if v, ok := fields["state"]; ok {
+		state = v
+	}
+	if v, ok := fields["text"]; ok {
+		text = strings.TrimSpace(v)
+	}
+	dir, err := boardDir(fields["dir"])
+	if err != nil {
+		return err
+	}
+	return board.InitBoard(dir, title, steps, active, state, text, force, time.Now())
+}
+
+func cmdTitle(args []string) error {
+	args, dirFlag, _, err := takeFlag(args, "dir", true)
+	if err != nil {
+		return err
+	}
+	title := strings.TrimSpace(strings.Join(args, " "))
+	if title == "" {
+		return errors.New("usage: ai-board title <text> [--dir D]")
+	}
+	dir, err := boardDir(dirFlag)
+	if err != nil {
+		return err
+	}
+	return board.SetTitle(dir, title)
 }
 
 func cmdStatus(args []string) error {
@@ -366,6 +437,26 @@ func cmdPending(args []string) error {
 		return board.RmPending(dir, text)
 	}
 	return board.AddPending(dir, text, fields["link"])
+}
+
+// takeAll removes every `--<name> V` from args and returns the values in order.
+func takeAll(args []string, name string) (rest, vals []string, err error) {
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "--"+name || a == "-"+name:
+			if i+1 >= len(args) {
+				return nil, nil, fmt.Errorf("--%s needs a value", name)
+			}
+			i++
+			vals = append(vals, strings.TrimSpace(args[i]))
+		case strings.HasPrefix(a, "--"+name+"=") || strings.HasPrefix(a, "-"+name+"="):
+			vals = append(vals, strings.TrimSpace(a[strings.IndexByte(a, '=')+1:]))
+		default:
+			rest = append(rest, a)
+		}
+	}
+	return rest, vals, nil
 }
 
 func ptrIf(ok bool, s string) *string {

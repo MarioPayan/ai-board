@@ -222,3 +222,128 @@ func TestPending(t *testing.T) {
 		t.Errorf("temp files left behind: %v", ents)
 	}
 }
+
+func TestInitBoard(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Date(2026, 10, 27, 10, 0, 0, 0, time.FixedZone("", -5*3600))
+	if err := InitBoard(dir, "CSV export", []string{"Read API", "Write CSV"}, 1, "working", "Starting", false, now); err != nil {
+		t.Fatal(err)
+	}
+	b := readBoard(t, dir)
+	if b["title"] != "CSV export" {
+		t.Errorf("title: %v", b)
+	}
+	if st := b["status"].(map[string]any); st["state"] != "working" || st["text"] != "Starting" {
+		t.Errorf("status: %v", st)
+	}
+	if st := stepAt(t, dir, 0); st["text"] != "Read API" || st["state"] != "active" || st["started"] != "2026-10-27T10:00:00-05:00" {
+		t.Errorf("active step: %v", st)
+	}
+	if st := stepAt(t, dir, 1); st["state"] != "todo" || st["started"] != nil {
+		t.Errorf("todo step: %v", st)
+	}
+	before, _ := os.ReadFile(filepath.Join(dir, "board.json"))
+	// an existing board is refused without --force, and left as it was
+	if err := InitBoard(dir, "Other", nil, 0, "working", "x", false, now); err == nil || !strings.Contains(err.Error(), "already exists") {
+		t.Errorf("existing board: %v", err)
+	}
+	if after, _ := os.ReadFile(filepath.Join(dir, "board.json")); string(after) != string(before) {
+		t.Errorf("refused init changed the board:\n%s", after)
+	}
+	for _, bad := range []struct {
+		title, state, text string
+		steps              []string
+		active             int
+	}{
+		{"", "working", "x", nil, 0},
+		{"T", "finished", "x", nil, 0},
+		{"T", "working", "", nil, 0},
+		{"T", "working", "x", []string{"a"}, 2},
+		{"T", "working", "x", []string{""}, 0},
+	} {
+		if err := InitBoard(t.TempDir(), bad.title, bad.steps, bad.active, bad.state, bad.text, false, now); err == nil {
+			t.Errorf("InitBoard(%+v) should fail", bad)
+		}
+	}
+	// --force replaces title, steps and status and keeps the rest
+	write(t, filepath.Join(dir, "board.json"), `{"title":"Old","status":{"state":"done","text":"x","extra":1},"steps":[{"text":"old","state":"done"}],"pending":[{"text":"p"}],"extra":{"keep":true}}`)
+	if err := InitBoard(dir, "New", []string{"One"}, 0, "waiting", "Your pick", true, now); err != nil {
+		t.Fatal(err)
+	}
+	b = readBoard(t, dir)
+	steps := b["steps"].([]any)
+	if b["title"] != "New" || len(steps) != 1 || steps[0].(map[string]any)["text"] != "One" {
+		t.Errorf("forced init: %v", b)
+	}
+	if st := b["status"].(map[string]any); st["state"] != "waiting" || st["text"] != "Your pick" || st["extra"] != nil {
+		t.Errorf("forced status: %v", st)
+	}
+	if extra, _ := json.Marshal(b["extra"]); string(extra) != `{"keep":true}` || len(b["pending"].([]any)) != 1 {
+		t.Errorf("forced init lost other fields: %v", b)
+	}
+	if ents, _ := os.ReadDir(dir); len(ents) != 1 {
+		t.Errorf("temp files left behind: %v", ents)
+	}
+	// a board.json that does not parse is never overwritten, even with --force
+	write(t, filepath.Join(dir, "board.json"), `{"title":`)
+	if err := InitBoard(dir, "New", nil, 0, "working", "x", true, now); err == nil {
+		t.Error("broken board.json should fail")
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, "board.json")); string(b) != `{"title":` {
+		t.Errorf("broken board.json rewritten: %s", b)
+	}
+}
+
+func TestSetTitleAndRenameStep(t *testing.T) {
+	dir := t.TempDir()
+	write(t, filepath.Join(dir, "board.json"), `{"title":"T","extra":{"keep":[1,2]},"status":{"state":"working","text":"w"},
+"steps":[{"text":"Read spec","state":"done","started":"S","ended":"E","note":"n","link":"L","custom":"x"},{"text":"Ship it","state":"todo"},{"text":"Ship docs","state":"todo"}]}`)
+	if err := SetTitle(dir, "New title"); err != nil {
+		t.Fatal(err)
+	}
+	if err := RenameStep(dir, "1", "Read the spec"); err != nil {
+		t.Fatal(err)
+	}
+	if err := RenameStep(dir, "ship d", "Ship the docs"); err != nil {
+		t.Fatal(err)
+	}
+	b := readBoard(t, dir)
+	if b["title"] != "New title" || b["status"].(map[string]any)["text"] != "w" {
+		t.Errorf("title: %v", b)
+	}
+	if extra, _ := json.Marshal(b["extra"]); string(extra) != `{"keep":[1,2]}` {
+		t.Errorf("unknown fields lost: %v", b)
+	}
+	got, _ := json.Marshal(stepAt(t, dir, 0))
+	if string(got) != `{"custom":"x","ended":"E","link":"L","note":"n","started":"S","state":"done","text":"Read the spec"}` {
+		t.Errorf("renamed by index: %s", got)
+	}
+	if st := stepAt(t, dir, 2); st["text"] != "Ship the docs" || st["state"] != "todo" {
+		t.Errorf("renamed by prefix: %v", st)
+	}
+	if err := RenameStep(dir, "Ship", "x"); err == nil || !strings.Contains(err.Error(), "more than one") {
+		t.Errorf("ambiguous prefix: %v", err)
+	}
+	for _, bad := range [][2]string{{"4", "x"}, {"nope", "x"}, {"1", ""}} {
+		if err := RenameStep(dir, bad[0], bad[1]); err == nil {
+			t.Errorf("RenameStep(%q, %q) should fail", bad[0], bad[1])
+		}
+	}
+	if err := SetTitle(dir, ""); err == nil {
+		t.Error("empty title should fail")
+	}
+	if ents, _ := os.ReadDir(dir); len(ents) != 1 {
+		t.Errorf("temp files left behind: %v", ents)
+	}
+	// a board.json that does not parse is never overwritten
+	write(t, filepath.Join(dir, "board.json"), `{"steps":`)
+	if err := SetTitle(dir, "x"); err == nil {
+		t.Error("broken board.json should fail SetTitle")
+	}
+	if err := RenameStep(dir, "1", "x"); err == nil {
+		t.Error("broken board.json should fail RenameStep")
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, "board.json")); string(b) != `{"steps":` {
+		t.Errorf("broken board.json rewritten: %s", b)
+	}
+}

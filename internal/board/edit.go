@@ -2,6 +2,7 @@ package board
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -188,6 +189,81 @@ func AddStep(dir, text, state string, now time.Time) error {
 		set(st, "text", text)
 		stamp(st, state, now)
 		setList(b, "steps", append(steps, st))
+		return nil
+	})
+}
+
+// RenameStep sets the text of the step sel names (see findStep), keeping
+// every other field of it.
+func RenameStep(dir, sel, text string) error {
+	if text == "" {
+		return errors.New("step text is empty")
+	}
+	return EditBoard(dir, func(b obj) error {
+		steps, err := list(b, "steps")
+		if err != nil {
+			return err
+		}
+		i, err := findStep(steps, sel)
+		if err != nil {
+			return err
+		}
+		set(steps[i], "text", text)
+		setList(b, "steps", steps)
+		return nil
+	})
+}
+
+// SetTitle sets title, keeping everything else.
+func SetTitle(dir, title string) error {
+	if title == "" {
+		return errors.New("title is empty")
+	}
+	return EditBoard(dir, func(b obj) error {
+		set(b, "title", title)
+		return nil
+	})
+}
+
+// InitBoard writes a new board: title, steps (todo, except the 1-based
+// active one, stamped like `step`) and status. It refuses an existing
+// board.json unless force; with force it replaces title, steps and status
+// and keeps every other field.
+func InitBoard(dir, title string, steps []string, active int, state, text string, force bool, now time.Time) error {
+	if title == "" {
+		return errors.New("title is empty")
+	}
+	if err := checkEnum("state", state, StatusStates); err != nil {
+		return err
+	}
+	if text == "" {
+		return errors.New("status text is empty")
+	}
+	if active < 0 || active > len(steps) {
+		return fmt.Errorf("--active %d: no such step (%d steps)", active, len(steps))
+	}
+	for _, s := range steps {
+		if s == "" {
+			return errors.New("step text is empty")
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dir, "board.json")); err == nil && !force {
+		return errors.New("board.json already exists (--force replaces its title, steps and status)")
+	}
+	return EditBoard(dir, func(b obj) error {
+		l := make([]obj, len(steps))
+		for i, s := range steps {
+			l[i] = obj{}
+			set(l[i], "text", s)
+			st := "todo"
+			if i+1 == active {
+				st = "active"
+			}
+			stamp(l[i], st, now)
+		}
+		set(b, "title", title)
+		setList(b, "steps", l)
+		set(b, "status", map[string]string{"state": state, "text": text})
 		return nil
 	})
 }

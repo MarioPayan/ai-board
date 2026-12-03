@@ -206,6 +206,64 @@ func TestStepCmd(t *testing.T) {
 	}
 }
 
+func TestInitTitleRenameCmd(t *testing.T) {
+	dir := t.TempDir()
+	if err := cmdInit([]string{"CSV", "export", "--step", "Read API", "--step=Write CSV", "--active", "2", "--dir", dir}); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(filepath.Join(dir, "board.json"))
+	for _, want := range []string{`"title": "CSV export"`, `"text": "Read API"`, `"text": "Write CSV"`, `"state": "active"`, `"started": "`, `"text": "Starting"`, `"state": "working"`} {
+		if !strings.Contains(string(b), want) {
+			t.Errorf("board.json misses %s:\n%s", want, b)
+		}
+	}
+	if err := cmdInit([]string{"Again", "--dir", dir}); err == nil {
+		t.Error("init over an existing board should fail")
+	}
+	for _, args := range [][]string{
+		{"Again", "--state", "waiting", "--text", "Your pick", "--force", "--dir", dir},
+	} {
+		if err := cmdInit(args); err != nil {
+			t.Fatalf("%v: %v", args, err)
+		}
+	}
+	if err := cmdTitle([]string{"New", "title", "--dir", dir}); err != nil {
+		t.Fatal(err)
+	}
+	if err := cmdStep([]string{"add", "First", "--dir", dir}); err != nil {
+		t.Fatal(err)
+	}
+	if err := cmdStep([]string{"rename", "fir", "First", "step", "--dir", dir}); err != nil {
+		t.Fatal(err)
+	}
+	b, _ = os.ReadFile(filepath.Join(dir, "board.json"))
+	for _, want := range []string{`"title": "New title"`, `"text": "First step"`, `"state": "waiting"`, `"text": "Your pick"`} {
+		if !strings.Contains(string(b), want) {
+			t.Errorf("board.json misses %s:\n%s", want, b)
+		}
+	}
+	if strings.Contains(string(b), "Read API") {
+		t.Errorf("--force kept the old steps:\n%s", b)
+	}
+	for _, bad := range [][]string{
+		{"--dir", dir},
+		{"T", "--active", "0", "--force", "--dir", dir},
+		{"T", "--dir", dir, "--step"},
+	} {
+		if err := cmdInit(bad); err == nil {
+			t.Errorf("init %v should fail", bad)
+		}
+	}
+	if err := cmdTitle([]string{"--dir", dir}); err == nil {
+		t.Error("title without text should fail")
+	}
+	for _, bad := range [][]string{{"rename", "1", "--dir", dir}, {"rename", "--dir", dir}} {
+		if err := cmdStep(bad); err == nil {
+			t.Errorf("step %v should fail", bad)
+		}
+	}
+}
+
 func TestStatusCmd(t *testing.T) {
 	dir := t.TempDir()
 	if err := cmdStatus([]string{"waiting", "Your", "pick", "--dir", dir}); err != nil {
