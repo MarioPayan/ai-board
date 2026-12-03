@@ -196,6 +196,19 @@ func TestPending(t *testing.T) {
 	if it := p[2].(map[string]any); it["link"] != "https://ci" {
 		t.Errorf("added with link: %v", it)
 	}
+	// new items are stamped `added` (RFC 3339, local offset); the existing one stays without
+	for _, it := range p[1:] {
+		ts, _ := it.(map[string]any)["added"].(string)
+		if at, err := time.Parse(time.RFC3339, ts); err != nil || time.Since(at) > time.Minute {
+			t.Errorf("added = %q (%v)", ts, err)
+		}
+		if !strings.HasSuffix(ts, time.Now().Format("Z07:00")) {
+			t.Errorf("added %q not in the local offset", ts)
+		}
+	}
+	if _, ok := p[0].(map[string]any)["added"]; ok {
+		t.Errorf("existing item got an added: %v", p[0])
+	}
 	if err := RmPending(dir, "2"); err != nil {
 		t.Fatal(err)
 	}

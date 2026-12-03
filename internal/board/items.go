@@ -132,7 +132,8 @@ func SetStatus(dir, state, text string) error {
 	})
 }
 
-// AddPending appends a pending item; an empty link is left out.
+// AddPending appends a pending item stamped `added`; an empty link is left
+// out.
 func AddPending(dir, text, link string) error {
 	if text == "" {
 		return errors.New("pending text is empty")
@@ -145,6 +146,7 @@ func AddPending(dir, text, link string) error {
 		o := obj{}
 		set(o, "text", text)
 		setOrDelete(o, "link", link)
+		set(o, "added", nowTS())
 		setList(b, "pending", append(l, o))
 		return nil
 	})

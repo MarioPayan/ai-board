@@ -34,8 +34,9 @@ type Step struct {
 
 // Pending is one item waiting on Mario.
 type Pending struct {
-	Text string `json:"text"`
-	Link string `json:"link"`
+	Text  string `json:"text"`
+	Link  string `json:"link"`
+	Added string `json:"added"` // RFC 3339; the header shows the item's age
 }
 
 // PR is one pull request the task tracks.
