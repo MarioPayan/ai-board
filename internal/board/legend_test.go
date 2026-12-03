@@ -97,7 +97,7 @@ func TestModelFooterKeys(t *testing.T) {
 	cases := []struct{ fixture, active string }{
 		{"done-heavy", "⇥ d l g h w q"},
 		{"agents-many", "a l g h w q"},   // 8 agents, only a plan
-		{"agents-demo", "⇥ a l g h w q"}, // 3 agents, but pending and failures push the running ones out of the slots
+		{"agents-demo", "⇥ l g h w q"},   // 3 agents: every one has a header row
 		{"checks-fail", "⇥ c l g h w q"}, // a passing check to reveal
 	}
 	for _, c := range cases {

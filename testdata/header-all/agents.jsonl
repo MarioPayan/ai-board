@@ -1,0 +1,4 @@
+{"ts":"2026-12-03T09:30:00-05:00","event":"start","id":"a1","name":"repo-worker: header","expect_min":20}
+{"ts":"2026-12-03T09:50:00-05:00","event":"start","id":"a2","name":"Explore: colour detection"}
+{"ts":"2026-12-03T09:40:00-05:00","event":"start","id":"a3","name":"codex review"}
+{"ts":"2026-12-03T09:45:00-05:00","event":"stop","id":"a3","ok":false}

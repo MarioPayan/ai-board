@@ -1,0 +1,8 @@
+{
+  "title": "Nothing open",
+  "status": { "state": "working", "text": "Reading" },
+  "steps": [
+    { "text": "Read the code", "state": "active", "started": "2026-12-03T09:40:00-05:00" },
+    { "text": "Write the change", "state": "todo" }
+  ]
+}

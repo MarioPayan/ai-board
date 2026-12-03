@@ -1,0 +1,11 @@
+{
+  "title": "Pending ages",
+  "status": { "state": "waiting", "text": "On you" },
+  "steps": [ { "text": "Wait for answers", "state": "waiting", "started": "2026-12-03T05:00:00-05:00" } ],
+  "pending": [
+    { "text": "Fresh, under an hour", "added": "2026-12-03T09:01:00-05:00" },
+    { "text": "Exactly one hour", "added": "2026-12-03T09:00:00-05:00", "link": "/home/m/repo" },
+    { "text": "Four hours and five minutes", "added": "2026-12-03T05:55:00-05:00" },
+    { "text": "Written before added existed" }
+  ]
+}

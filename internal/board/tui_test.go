@@ -53,22 +53,24 @@ func TestModelChecksToggle(t *testing.T) {
 	}
 }
 
-// a lists every agent in the scrolling body; the fixed area keeps its six
-// lines and its top three items whatever the number of agents.
+// a lists every agent in the scrolling body; the fixed area keeps its
+// lines and its top items whatever the number of agents.
 func TestModelAgentsToggle(t *testing.T) {
 	m := &model{r: &Renderer{}, snap: Load(filepath.Join("..", "..", "testdata", "agents-many")), vp: viewport.New(80, 10)}
-	m.Update(tea.WindowSizeMsg{Width: 80, Height: 14})
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
 	collapsed := ansi.Strip(m.top)
-	if !strings.HasSuffix(strings.Split(collapsed, "\n")[4], " +6") || lipgloss.Height(m.top) != 6 {
-		t.Errorf("collapsed: want 3 items and +6 (8 agents, 1 external step) in a 6-line fixed area:\n%s", collapsed)
+	// 7 running agents, 1 external step, 1 failed agent: RUNNING keeps 4
+	// rows, the last ending +3
+	if !strings.HasSuffix(strings.Split(collapsed, "\n")[6], " +3") || lipgloss.Height(m.top) != 13 {
+		t.Errorf("collapsed: want 4 running rows and +3 in a 13-line fixed area:\n%s", collapsed)
 	}
 	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("a")})
 	if top := ansi.Strip(m.top); top != collapsed {
 		t.Errorf("expanded: the fixed area should not change:\n%s", top)
 	}
 	view := ansi.Strip(m.View())
-	if !strings.Contains(view, "🤖 Agents") || lipgloss.Height(m.View()) != 14 {
-		t.Errorf("expanded: agents heading in the body, view still 14 lines:\n%s", view)
+	if !strings.Contains(view, "🤖 Agents") || lipgloss.Height(m.View()) != 24 {
+		t.Errorf("expanded: agents heading in the body, view still 24 lines:\n%s", view)
 	}
 	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("a")})
 	if strings.Contains(ansi.Strip(m.View()), "🤖 Agents") {

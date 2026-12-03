@@ -1,0 +1,24 @@
+🔵 Header groups                                              ⏱ 1h00m · ↻ 3m ago
+   Wiring the header  ██░░░░░░░░ 1/5                         📥3 ❌2 🤖2 ⏳1 ⚠️1
+ON YOU · 3 ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+📥  Approve the header mock                                              [59m] ↗
+📥  Pick a rail width                                                 [1h10m] +1
+RUNNING · 2 ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+🤖  repo-worker: header                                       █████ 30m/20m … +1
+WAITING ON OTHERS · 1 ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+⏳  CI on PR #12                              GitHub Actions               12m ↗
+FAILED · 2 ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+❌  codex review                                                 failed 09:45 +1
+ERRORS · 1 ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+⚠️  10-broken.table.json: unexpected end of…
+────────────────────────────────────────────────────────────────────────────────
+📋 Plan ────────────────────────────────────────────────────────────────────────
+✅ Read the spec                                                             20m
+▶️ Draw the groups                                                         ⏱ 40m
+⏳ CI on PR #12 — GitHub Actions
+❌ Install the hook — settings.json locked
+⚪ Ship
+
+🔎 Details ─────────────────────────────────────────────────────────────────────
+Broken
+⚠️ 10-broken.table.json: unexpected end of JSON input

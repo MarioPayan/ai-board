@@ -1,0 +1,16 @@
+{
+  "title": "Header groups",
+  "status": { "state": "working", "text": "Wiring the header" },
+  "steps": [
+    { "text": "Read the spec", "state": "done", "started": "2026-12-03T09:00:00-05:00", "ended": "2026-12-03T09:20:00-05:00" },
+    { "text": "Draw the groups", "state": "active", "started": "2026-12-03T09:20:00-05:00" },
+    { "text": "CI on PR #12", "state": "external", "note": "GitHub Actions", "started": "2026-12-03T09:48:00-05:00", "link": "https://github.com/acme/board/actions/runs/1" },
+    { "text": "Install the hook", "state": "failed", "note": "settings.json locked" },
+    { "text": "Ship", "state": "todo" }
+  ],
+  "pending": [
+    { "text": "Approve the header mock", "link": "https://example.com/mock", "added": "2026-12-03T09:01:00-05:00" },
+    { "text": "Pick a rail width", "added": "2026-12-03T08:50:00-05:00" },
+    { "text": "Rotate the token" }
+  ]
+}

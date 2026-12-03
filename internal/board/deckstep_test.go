@@ -101,27 +101,27 @@ func TestDeckStepperKeys(t *testing.T) {
 // the whole body for the deck when the pane is short; an open text box
 // keeps the split and the window's height.
 func TestDeckStepperLayout(t *testing.T) {
-	m, _ := deckModel(t) // 80x30: a body of 22 rows
+	m, _ := deckModel(t) // 80x30 under a 7-line fixed area: a body of 21 rows
 	m.openDeck(m.snap.Decks[0])
 	rows := screen(m)
-	if len(rows) != 30 || !m.dv.split || m.vp.Height != 7 {
-		t.Fatalf("split view: %d rows, split %v, board %d rows:\n%s", len(rows), m.dv.split, m.vp.Height, strings.Join(rows, "\n"))
+	if len(rows) != 30 || !m.dv.split || m.vp.Height != 7 || lipgloss.Height(m.top) != 7 {
+		t.Fatalf("split view: %d rows, split %v, board %d rows, fixed area %d:\n%s", len(rows), m.dv.split, m.vp.Height, lipgloss.Height(m.top), strings.Join(rows, "\n"))
 	}
-	if !strings.HasPrefix(rows[6], "📋 Plan") || !strings.HasPrefix(rows[14], "🙋 Deck: Panel build choices · 1/3") || rows[13] != strings.Repeat("─", 80) {
-		t.Errorf("want the plan on row 6, a rule on 13, the counter on 14:\n%s", strings.Join(rows, "\n"))
+	if !strings.HasPrefix(rows[7], "📋 Plan") || !strings.HasPrefix(rows[15], "🙋 Deck: Panel build choices · 1/3") || rows[14] != strings.Repeat("─", 80) {
+		t.Errorf("want the plan on row 7, a rule on 14, the counter on 15:\n%s", strings.Join(rows, "\n"))
 	}
 	if m.dv.navY != 27 || !strings.HasPrefix(rows[27], "[‹ Back]") || !strings.HasSuffix(rows[27], "[Next ›]") {
 		t.Errorf("nav line on row %d:\n%s", m.dv.navY, strings.Join(rows, "\n"))
 	}
 	deckPress(m, "n")
-	if rows = screen(m); len(rows) != 30 || !m.dv.split || !strings.HasPrefix(rows[6], "📋 Plan") {
+	if rows = screen(m); len(rows) != 30 || !m.dv.split || !strings.HasPrefix(rows[7], "📋 Plan") {
 		t.Errorf("an open text box should keep the split and 30 rows:\n%s", strings.Join(rows, "\n"))
 	}
 	deckPress(m, "esc")
 
-	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24}) // a body of 16 rows
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24}) // a body of 15 rows
 	rows = screen(m)
-	if len(rows) != 24 || m.dv.split || !strings.HasPrefix(rows[6], "🙋 Deck: Panel build choices · 1/3") || rowWith(m, "📋 Plan") >= 0 {
+	if len(rows) != 24 || m.dv.split || !strings.HasPrefix(rows[7], "🙋 Deck: Panel build choices · 1/3") || rowWith(m, "📋 Plan") >= 0 {
 		t.Errorf("a short pane gives the deck the whole body:\n%s", strings.Join(rows, "\n"))
 	}
 }

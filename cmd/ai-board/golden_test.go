@@ -36,6 +36,9 @@ var cases = []goldenCase{
 	{"prs-running", "prs-running", "2026-10-27T11:00:00-05:00", 3 * time.Minute, nil},
 	{"decisions", "decisions", "2026-11-24T10:00:00-05:00", 3 * time.Minute, nil},                              // an unsent deck and an acked one in the slots
 	{"decisions-deck", "decisions", "2026-11-24T10:00:00-05:00", 3 * time.Minute, []string{"--deck", "panel"}}, // the deck view with its draft
+	{"header-all", "header-all", "2026-12-03T10:00:00-05:00", 3 * time.Minute, nil},                            // every group, cut to six rows with +N
+	{"header-ages", "header-ages", "2026-12-03T10:00:00-05:00", 3 * time.Minute, nil},                          // pending ages 59m, 1h, 4h05m and none
+	{"header-empty", "header-empty", "2026-12-03T10:00:00-05:00", 3 * time.Minute, nil},                        // nothing open: only the ✓ line
 }
 
 // copyFixture copies a fixture into a temp dir and pins every mtime to

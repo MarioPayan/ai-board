@@ -1,12 +1,10 @@
 🔵 Limpieza de disco                                            ⏱ 53m · ↻ 3m ago
-   Clasificando hallazgos  ████░░░░░░ 2/5                    📥0 ❌0 🤖0 ⏳0 ⚠️0
-
-
-
+   Clasificando hallazgos  ████░░░░░░ 2/5
+✓ nothing on you · no agents · nothing external · no failures · no errors
 ────────────────────────────────────────────────────────────────────────────────
 📋 Plan ────────────────────────────────────────────────────────────────────────
 ✅ Leer guías de deck y board                                                 5m
-✅ Escanear disco: home, sistema, Docker, duplicados (czkawka)               25m
+✅ Escanear disco: home, sistema, Docker, duplicados (czkaw…                 25m
 ▶️ Clasificar candidatos con riesgo                                        ⏱ 23m
 ⚪ Construir decision deck
 ⚪ Publicar artefacto

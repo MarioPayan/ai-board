@@ -8,6 +8,7 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/muesli/termenv"
 )
 
 func TestStepDuration(t *testing.T) {
@@ -196,10 +197,10 @@ func TestBlankLinesBetweenSections(t *testing.T) {
 		t.Fatalf("no line starting %q in\n%s", prefix, got)
 		return -1
 	}
-	// the fixed area is six lines ending with its rule (unused slots are
-	// blank), right above the first block
-	if i := idx("📋 Plan"); i != 6 || lines[i-1] != strings.Repeat("─", 40) {
-		t.Errorf("want the rule as line 6 and the plan right under it:\n%s", got)
+	// with nothing open the fixed area is title, status, the ✓ line and its
+	// rule, right above the first block
+	if i := idx("📋 Plan"); i != 4 || lines[i-1] != strings.Repeat("─", 40) || !strings.HasPrefix(lines[2], "✓ nothing on you") {
+		t.Errorf("want the ✓ line, the rule as line 4 and the plan right under it:\n%s", got)
 	}
 	for _, h := range []string{"🔎 Details", "📜 Log"} {
 		i := idx(h)
@@ -259,6 +260,19 @@ func TestSortAgents(t *testing.T) {
 	}
 }
 
+// itemRows drops the group labels and the ✓ line from uncoloured header
+// group lines, leaving the item rows.
+func itemRows(lines []string) []string {
+	var out []string
+	for _, l := range lines {
+		if l == "" || l[0] >= 'A' && l[0] <= 'Z' || strings.HasPrefix(l, "✓") {
+			continue
+		}
+		out = append(out, l)
+	}
+	return out
+}
+
 func TestAgentsCapped(t *testing.T) {
 	now := time.Date(2026, 10, 26, 14, 0, 0, 0, time.UTC)
 	at := func(min int) time.Time { return now.Add(-time.Duration(min) * time.Minute) }
@@ -278,8 +292,8 @@ func TestAgentsCapped(t *testing.T) {
 		}
 		return s
 	}
-	// the header slots show the first three, sorted, and +N for the rest;
-	// a lists every agent
+	// the header shows at most six item rows, sorted, and +N for the rest
+	// of a group; a lists every agent
 	cases := []struct {
 		n, failed, over int
 		all             bool
@@ -287,8 +301,8 @@ func TestAgentsCapped(t *testing.T) {
 		first, summary  string
 	}{
 		{3, 0, 0, false, 3, "🤖  agent 2", ""},    // fits: no summary
-		{8, 1, 2, false, 3, "❌  agent 0", " +5"}, // failed first, over ones shown, none hidden
-		{6, 2, 3, false, 3, "❌  agent 1", " +3"}, // 2 over pushed below the cut
+		{8, 1, 2, false, 6, "🤖  agent 2", " +2"}, // over ones first; RUNNING keeps 5, FAILED its 1
+		{9, 0, 0, false, 6, "🤖  agent 8", " +3"}, // only running: six rows
 		{8, 1, 2, true, 8, "❌ agent 0", ""},      // all
 	}
 	for _, c := range cases {
@@ -296,35 +310,42 @@ func TestAgentsCapped(t *testing.T) {
 		if c.all {
 			got = r.agents(mk(c.n, c.failed, c.over), 80, now).lines
 		} else {
-			got = r.slots(mk(c.n, c.failed, c.over), 80, now)
+			got = itemRows(r.groups(mk(c.n, c.failed, c.over), 80, now))
 		}
 		if len(got) != c.lines {
 			t.Errorf("%+v: %d lines, want %d:\n%s", c, len(got), c.lines, strings.Join(got, "\n"))
 			continue
 		}
-		last := got[len(got)-1]
 		if !strings.HasPrefix(got[0], c.first) {
 			t.Errorf("%+v: first %q, want %q", c, got[0], c.first)
 		}
-		if c.summary != "" && !strings.HasSuffix(last, c.summary) {
-			t.Errorf("%+v: last %q, want it to end %q", c, last, c.summary)
+		plus := 0
+		for _, l := range got {
+			if c.summary != "" && strings.HasSuffix(l, c.summary) {
+				plus++
+			}
+			if c.summary == "" && strings.Contains(l, "+") {
+				t.Errorf("%+v: unexpected summary %q", c, l)
+			}
 		}
-		if c.summary == "" && strings.Contains(last, "+") {
-			t.Errorf("%+v: unexpected summary %q", c, last)
+		if c.summary != "" && plus != 1 {
+			t.Errorf("%+v: want one row ending %q:\n%s", c, c.summary, strings.Join(got, "\n"))
 		}
 	}
 }
 
-// Slots fill in priority order: pending, failures (agents, then steps),
-// errors, running agents; the last row counts what did not fit.
-func TestSlotsPriority(t *testing.T) {
+// Groups come in order ON YOU, RUNNING, WAITING ON OTHERS, FAILED, ERRORS,
+// each with a dim `LABEL · N` line and a dashed rule; empty ones share one
+// ✓ line at the end; a cut group's last shown row ends with +N.
+func TestHeaderGroups(t *testing.T) {
 	now := time.Date(2026, 10, 26, 14, 0, 0, 0, time.UTC)
 	r := &Renderer{}
 	r.init()
 	full := &Snapshot{
 		Board: BoardFile{
 			Pending: []Pending{{Text: "approve", Link: "https://x"}},
-			Steps:   []Step{{Text: "hook", State: "failed", Note: "blocked"}, {Text: "ok", State: "done"}},
+			Steps: []Step{{Text: "hook", State: "failed", Note: "blocked"}, {Text: "ok", State: "done"},
+				{Text: "CI", State: "external", Note: "Actions", Started: now.Add(-12 * time.Minute).Format(time.RFC3339), Link: "https://ci"}},
 		},
 		BoardErr: fmt.Errorf("board.json: bad"),
 		Agents:   []Agent{{ID: "r", Name: "runner", Started: now.Add(-time.Minute)}, {ID: "f", Name: "broken", Failed: true}},
@@ -332,104 +353,196 @@ func TestSlotsPriority(t *testing.T) {
 	cases := []struct {
 		name string
 		edit func(s *Snapshot)
-		want []string // row prefixes; "" is a blank row
-		more string   // the last row's suffix, "" for none
+		want []string // line prefixes, labels included
 	}{
-		{"all categories", func(*Snapshot) {}, []string{"📥  approve", "❌  broken", "❌  hook"}, " +2"},
-		{"no pending", func(s *Snapshot) { s.Board.Pending = nil }, []string{"❌  broken", "❌  hook", "⚠️  board.json: bad"}, " +1"},
-		{"only error and agent", func(s *Snapshot) { s.Board.Pending, s.Board.Steps, s.Agents = nil, nil, s.Agents[:1] },
-			[]string{"⚠️  board.json: bad", "🤖  runner", ""}, ""},
-		{"only running", func(s *Snapshot) { s.Board.Pending, s.Board.Steps, s.BoardErr, s.Agents = nil, nil, nil, s.Agents[:1] },
-			[]string{"🤖  runner", "", ""}, ""},
-		{"nothing", func(s *Snapshot) { *s = Snapshot{} },
-			[]string{"", "", ""}, ""},
+		{"all categories", func(*Snapshot) {}, []string{
+			"ON YOU · 1 ╌", "📥  approve", "RUNNING · 1 ╌", "🤖  runner", "WAITING ON OTHERS · 1 ╌", "⏳  CI",
+			"FAILED · 2 ╌", "❌  broken", "❌  hook", "ERRORS · 1 ╌", "⚠️  board.json: bad"}},
+		{"no pending, no agents", func(s *Snapshot) { s.Board.Pending, s.Agents = nil, nil }, []string{
+			"WAITING ON OTHERS · 1", "⏳  CI", "FAILED · 1", "❌  hook", "ERRORS · 1", "⚠️  board.json: bad",
+			"✓ nothing on you · no agents"}},
+		{"only running", func(s *Snapshot) { s.Board.Pending, s.Board.Steps, s.BoardErr, s.Agents = nil, nil, nil, s.Agents[:1] }, []string{
+			"RUNNING · 1", "🤖  runner", "✓ nothing on you · nothing external · no failures · no errors"}},
+		{"nothing", func(s *Snapshot) { *s = Snapshot{} }, []string{
+			"✓ nothing on you · no agents · nothing external · no failures · no errors"}},
 	}
 	for _, c := range cases {
 		s := *full
 		s.Board.Pending = append([]Pending(nil), full.Board.Pending...)
 		c.edit(&s)
-		got := r.slots(&s, 80, now)
+		got := r.groups(&s, 80, now)
 		if len(got) != len(c.want) {
-			t.Errorf("%s: %d rows, want %d:\n%s", c.name, len(got), len(c.want), strings.Join(got, "\n"))
+			t.Errorf("%s: %d lines, want %d:\n%s", c.name, len(got), len(c.want), strings.Join(got, "\n"))
 			continue
 		}
 		for i, w := range c.want {
-			if !strings.HasPrefix(got[i], w) || w == "" && got[i] != "" {
-				t.Errorf("%s: row %d = %q, want %q…", c.name, i, got[i], w)
+			if !strings.HasPrefix(got[i], w) {
+				t.Errorf("%s: line %d = %q, want %q…", c.name, i, got[i], w)
 			}
 		}
-		if last := got[len(got)-1]; c.more != "" && !strings.HasSuffix(last, c.more) || c.more == "" && strings.Contains(last, " +") {
-			t.Errorf("%s: last row %q, want suffix %q", c.name, last, c.more)
+		if last := got[len(got)-1]; strings.HasPrefix(last, "✓") && strings.HasSuffix(last, " · ") {
+			t.Errorf("%s: ✓ line %q", c.name, last)
 		}
 	}
-	// pending rows: the text without its link, a `↗` on the right, no ┃ bar
-	got := r.slots(full, 80, now)[0]
-	if strings.Contains(got, "┃") || strings.Contains(got, "https://x") || !strings.HasPrefix(got, "📥  approve") || !strings.HasSuffix(got, "↗") {
+	// a label's dashed rule runs to the right edge
+	if l := r.groups(full, 80, now)[0]; ansi.StringWidth(l) != 80 || !strings.HasSuffix(l, "╌") {
+		t.Errorf("label = %q (%d cells), want a rule to the edge", l, ansi.StringWidth(l))
+	}
+	// pending rows: the text without its link, a `↗` on the right
+	got := r.groups(full, 80, now)[1]
+	if strings.Contains(got, "https://x") || !strings.HasPrefix(got, "📥  approve") || !strings.HasSuffix(got, "↗") {
 		t.Errorf("pending row = %q", got)
+	}
+	// external rows: the note, the time since it started and ↗, no url
+	if got := r.groups(full, 80, now)[5]; !strings.Contains(got, "Actions") || !strings.HasSuffix(got, "12m ↗") || strings.Contains(got, "https://ci") {
+		t.Errorf("external row = %q", got)
 	}
 	// in color the text is a hyperlink to the link; a path becomes file://
 	rc := &Renderer{Color: true}
 	rc.init()
 	link := &Snapshot{}
 	link.Board.Pending = []Pending{{Text: "approve", Link: "https://x"}, {Text: "push", Link: "/home/m/repo"}}
-	rows := rc.slots(link, 80, now)
-	if !strings.Contains(rows[0], ansi.SetHyperlink("https://x")) || !strings.Contains(rows[1], ansi.SetHyperlink("file:///home/m/repo")) {
-		t.Errorf("color pending rows lack hyperlinks: %q", rows[:2])
+	rows := rc.groups(link, 80, now)
+	if !strings.Contains(rows[1], ansi.SetHyperlink("https://x")) || !strings.Contains(rows[2], ansi.SetHyperlink("file:///home/m/repo")) {
+		t.Errorf("color pending rows lack hyperlinks: %q", rows[1:3])
 	}
-	if got := ansi.Strip(rows[0]); strings.Contains(got, "https://x") || !strings.HasSuffix(got, "↗") {
+	if got := ansi.Strip(rows[1]); strings.Contains(got, "https://x") || !strings.HasSuffix(got, "↗") {
 		t.Errorf("color pending row shows its link: %q", got)
 	}
 }
 
-// The fixed area is always six lines, the counts always all four.
+// Six item rows at most across groups: every non-empty group keeps one,
+// the rest go to the earliest; a cut group's last row ends with +N.
+func TestHeaderCap(t *testing.T) {
+	if got := fmt.Sprint(allocRows([]int{10, 2, 1, 2, 1}, 6)); got != "[2 1 1 1 1]" {
+		t.Errorf("allocRows = %s", got)
+	}
+	if got := fmt.Sprint(allocRows([]int{3, 0, 9, 0, 0}, 6)); got != "[3 0 3 0 0]" {
+		t.Errorf("allocRows = %s", got)
+	}
+	now := time.Date(2026, 10, 26, 14, 0, 0, 0, time.UTC)
+	r := &Renderer{}
+	r.init()
+	s := &Snapshot{}
+	for i := 0; i < 9; i++ {
+		s.Board.Pending = append(s.Board.Pending, Pending{Text: fmt.Sprintf("p%d", i), Added: now.Add(-time.Minute).Format(time.RFC3339)})
+	}
+	s.Agents = []Agent{{Name: "a"}, {Name: "b"}}
+	got := r.groups(s, 80, now)
+	rows := itemRows(got)
+	if len(rows) != 6 || !strings.HasPrefix(got[0], "ON YOU · 9") || !strings.HasPrefix(got[6], "RUNNING · 2") {
+		t.Fatalf("want 6 item rows, ON YOU · 9 then RUNNING · 2:\n%s", strings.Join(got, "\n"))
+	}
+	if !strings.HasSuffix(rows[4], "[1m] +4") || !strings.HasSuffix(rows[5], " +1") || strings.Contains(rows[3], "+") {
+		t.Errorf("want +4 on the last pending row and +1 on the agent row:\n%s", strings.Join(got, "\n"))
+	}
+	// labels and the ✓ line do not count toward the six
+	if len(got) != 6+2+1 || !strings.HasPrefix(got[len(got)-1], "✓ nothing external · no failures · no errors") {
+		t.Errorf("want 2 labels and the ✓ line besides the rows:\n%s", strings.Join(got, "\n"))
+	}
+}
+
+// A pending item's age: dim under 1 h, yellow from 1 h, red bold from 4 h;
+// in brackets without 256 colours, a tinted background with them; no age
+// without `added`.
+func TestPendingAge(t *testing.T) {
+	now := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
+	ago := func(d time.Duration) string { return now.Add(-d).Format(time.RFC3339) }
+	s := &Snapshot{}
+	s.Board.Pending = []Pending{{Text: "a", Added: ago(59 * time.Minute)}, {Text: "b", Added: ago(time.Hour)}, {Text: "c", Added: ago(4*time.Hour + 5*time.Minute)}, {Text: "d"}, {Text: "e", Added: "garbage"}}
+
+	plain := &Renderer{}
+	plain.init()
+	rows := plain.groups(s, 60, now)[1:6]
+	for i, w := range []string{"[59m]", "[1h00m]", "[4h05m]"} {
+		if !strings.HasSuffix(rows[i], w) {
+			t.Errorf("row %d = %q, want it to end %s", i, rows[i], w)
+		}
+	}
+	for _, r := range rows[3:] {
+		if strings.ContainsAny(r, "[]") {
+			t.Errorf("no age without a valid added: %q", r)
+		}
+	}
+
+	withColor(t) // 16 colours: brackets, yellow, red bold
+	r16 := &Renderer{Color: true}
+	r16.init()
+	if r16.tint {
+		t.Fatal("16 colours should not tint")
+	}
+	want16 := []string{"\x1b[90m[59m]", "\x1b[33m[1h00m]", "\x1b[1;31m[4h05m]"}
+	for i, w := range want16 {
+		if got := r16.ageBadge(now.Sub(now.Add(-[]time.Duration{59 * time.Minute, time.Hour, 4*time.Hour + 5*time.Minute}[i]))); !strings.HasPrefix(got, w) {
+			t.Errorf("16-colour badge %d = %q, want prefix %q", i, got, w)
+		}
+	}
+
+	lipgloss.SetColorProfile(termenv.ANSI256) // withColor restores it
+	for _, dark := range []bool{true, false} {
+		r256 := &Renderer{Color: true, Dark: dark}
+		r256.init()
+		got := []string{r256.ageBadge(59 * time.Minute), r256.ageBadge(time.Hour), r256.ageBadge(4 * time.Hour)}
+		if !r256.tint || ansi.Strip(got[1]) != " 1h00m " || !strings.Contains(got[0], "48;5;") || got[0] == got[1] || got[1] == got[2] {
+			t.Errorf("dark %v: 256-colour badges = %q, want tinted, padded and distinct", dark, got)
+		}
+	}
+}
+
+// The status line shows only non-zero counts, as chips in color, plain
+// text without; nothing at all when every count is zero.
+func TestCountsNonZero(t *testing.T) {
+	now := time.Date(2026, 10, 26, 14, 0, 0, 0, time.UTC)
+	s := &Snapshot{Board: BoardFile{Pending: []Pending{{Text: "a"}}, Steps: []Step{{State: "external"}, {State: "external"}}}}
+	r := &Renderer{}
+	if got := strings.Split(r.Render(s, 60, now).Top, "\n")[1]; !strings.HasSuffix(got, " 📥1 ⏳2") || strings.ContainsAny(got, "❌🤖⚠") {
+		t.Errorf("counts = %q, want only 📥1 ⏳2", got)
+	}
+	if got := strings.Split(r.Render(&Snapshot{}, 60, now).Top, "\n")[1]; strings.ContainsAny(got, "📥❌🤖⏳") {
+		t.Errorf("all zero should show no counts: %q", got)
+	}
+	withColor(t)
+	rc := &Renderer{Color: true}
+	rc.init()
+	if got := rc.counts(s, lipgloss.Style{}); !strings.Contains(got, rc.st.chip.Render(" 📥1 ")) || strings.Contains(got, "❌") {
+		t.Errorf("color counts = %q, want chips for the non-zero ones only", got)
+	}
+	// inside the done band they are plain text on it
+	if got := rc.counts(s, rc.st.doneBand); strings.Contains(got, rc.st.chip.Render(" 📥1 ")) || !strings.Contains(ansi.Strip(got), "📥1 ⏳2") {
+		t.Errorf("band counts = %q", got)
+	}
+}
+
+// The fixed area grows with its content; the title and status lines and
+// the closing rule stay.
 func TestHeaderShape(t *testing.T) {
 	now := time.Date(2026, 10, 26, 14, 0, 0, 0, time.UTC)
-	for _, s := range []*Snapshot{
-		{},
-		{Status: Status{State: "done", Text: "ok"}},
-		{Board: BoardFile{Pending: []Pending{{Text: "a"}, {Text: "b"}, {Text: "c"}, {Text: "d"}}}, Agents: []Agent{{Name: "x"}}},
+	for _, c := range []struct {
+		s     *Snapshot
+		lines int
+	}{
+		{&Snapshot{}, 4},
+		{&Snapshot{Status: Status{State: "done", Text: "ok"}}, 4},
+		{&Snapshot{Board: BoardFile{Pending: []Pending{{Text: "a"}, {Text: "b"}, {Text: "c"}, {Text: "d"}}}, Agents: []Agent{{Name: "x"}}}, 2 + 2 + 5 + 1 + 1},
 	} {
 		r := &Renderer{}
-		top := strings.Split(r.Render(s, 60, now).Top, "\n")
-		if len(top) != 6 || top[5] != strings.Repeat("─", 60) {
-			t.Errorf("fixed area is %d lines, want 6 ending in a rule:\n%s", len(top), strings.Join(top, "\n"))
+		top := strings.Split(r.Render(c.s, 60, now).Top, "\n")
+		if len(top) != c.lines || top[len(top)-1] != strings.Repeat("─", 60) {
+			t.Errorf("fixed area is %d lines, want %d ending in a rule:\n%s", len(top), c.lines, strings.Join(top, "\n"))
 		}
 		if !strings.HasPrefix(top[0], "⚪ (untitled)") && !strings.HasPrefix(top[0], "🟢 (untitled)") {
 			t.Errorf("title line = %q", top[0])
 		}
 	}
-	r := &Renderer{}
-	top := strings.Split(r.Render(&Snapshot{}, 60, now).Top, "\n")
-	if !strings.HasPrefix(top[1], "   ") || !strings.HasSuffix(top[1], "📥0 ❌0 🤖0 ⏳0 ⚠️0") {
-		t.Errorf("zero counts should stay: %q", top[1])
-	}
-}
-
-// A zero count is drawn in the darker style; a non-zero one is not.
-func TestZeroCountsDarker(t *testing.T) {
-	withColor(t)
-	r := &Renderer{Color: true}
-	r.init()
-	if r.st.off.Render("x") == r.st.dim.Render("x") {
-		t.Error("the darker style should differ from dim")
-	}
-	got := r.counts(&Snapshot{Board: BoardFile{Pending: []Pending{{Text: "a"}}}}, lipgloss.Style{})
-	if strings.Contains(got, r.st.off.Render("📥1")) || !strings.Contains(got, "📥1") {
-		t.Errorf("non-zero count drawn darker: %q", got)
-	}
-	for _, z := range []string{"❌0", "🤖0", "⚠️0"} {
-		if !strings.Contains(got, r.st.off.Render(z)) {
-			t.Errorf("zero count %s not darker: %q", z, got)
-		}
-	}
 }
 
 // TestAgentsHidden: `a` has something to show exactly when an agent did not
-// make it into the three header slots, however few agents there are.
+// make it into the header groups, however few agents there are.
 func TestAgentsHidden(t *testing.T) {
 	run := Agent{Name: "r"}
 	bad := Agent{Name: "f", Failed: true}
 	pend := []Pending{{Text: "p"}}
+	many := []Pending{{Text: "a"}, {Text: "b"}, {Text: "c"}, {Text: "d"}, {Text: "e"}, {Text: "f"}}
 	cases := []struct {
 		name    string
 		pending []Pending
@@ -437,11 +550,11 @@ func TestAgentsHidden(t *testing.T) {
 		failed  int // failed steps
 		want    bool
 	}{
-		{"three agents fit", nil, []Agent{run, run, run}, 0, false},
-		{"four agents", nil, []Agent{run, run, run, run}, 0, true},
-		{"pending pushes a running agent out", pend, []Agent{bad, run}, 1, true},
+		{"six agents fit", nil, []Agent{run, run, run, run, run, run}, 0, false},
+		{"seven agents", nil, []Agent{run, run, run, run, run, run, run}, 0, true},
+		{"pending pushes a running agent out", many, []Agent{run, run}, 0, true},
 		{"failed agent still fits", pend, []Agent{bad}, 3, false},
-		{"pending pushes a failed agent out", []Pending{{Text: "a"}, {Text: "b"}, {Text: "c"}}, []Agent{bad}, 0, true},
+		{"failed agents compete with pending", many, []Agent{bad, bad}, 0, true},
 		{"no agents", pend, nil, 5, false},
 	}
 	for _, c := range cases {
@@ -456,26 +569,41 @@ func TestAgentsHidden(t *testing.T) {
 	}
 }
 
-// TestExternalSlot: an external step is a ⏳ slot after failures and errors,
-// before running agents, with its note as the detail, the time since it
-// started and a ↗ when it has a link; the counts line counts it.
-func TestExternalSlot(t *testing.T) {
-	now := time.Date(2026, 10, 27, 15, 0, 0, 0, time.UTC)
+// Header rows and plan rows share the right rail: a long title is cut at
+// the same column whatever the length of its right part.
+func TestRightRail(t *testing.T) {
+	now := time.Date(2026, 10, 26, 14, 0, 0, 0, time.UTC)
 	r := &Renderer{}
 	r.init()
-	s := &Snapshot{Agents: []Agent{{Name: "runner", Started: now.Add(-5 * time.Minute)}}}
-	s.Board.Steps = []Step{
-		{Text: "CI on PR #150", State: "external", Note: "GitHub Actions", Started: now.Add(-12 * time.Minute).Format(time.RFC3339), Link: "https://ci"},
-		{Text: "broken", State: "failed"},
+	long := strings.Repeat("x", 100)
+	a := r.stepLine("✅", long, "", r.st.done, r.st.dim, "2m", r.st.dim, lipgloss.Style{}, 80)
+	b := r.stepLine("✅", long, "", r.st.done, r.st.dim, "1h05m", r.st.dim, lipgloss.Style{}, 80)
+	if strings.Index(a, "…") != strings.Index(b, "…") || !strings.HasSuffix(a, " 2m") || ansi.StringWidth(a) != 80 {
+		t.Errorf("plan rows should cut at one column:\n%s\n%s", a, b)
 	}
-	rows := r.slots(s, 80, now)
-	if !strings.HasPrefix(rows[0], "❌") || !strings.HasPrefix(rows[1], "⏳  CI on PR #150") || !strings.HasPrefix(rows[2], "🤖  runner") {
-		t.Errorf("order: want failure, external, agent:\n%s", strings.Join(rows, "\n"))
+	if want := 80 - railWidth - 2; ansi.StringWidth(a[:strings.Index(a, "…")+len("…")]) != want {
+		t.Errorf("plan text ends at %d cells, want %d: %q", ansi.StringWidth(a[:strings.Index(a, "…")+len("…")]), want, a)
 	}
-	if !strings.Contains(rows[1], "GitHub Actions") || !strings.HasSuffix(rows[1], "12m ↗") || strings.Contains(rows[1], "https://ci") {
-		t.Errorf("external row = %q", rows[1])
+	s := &Snapshot{Board: BoardFile{Pending: []Pending{{Text: long, Added: now.Add(-time.Minute).Format(time.RFC3339)}}}}
+	if row := r.groups(s, 80, now)[1]; ansi.StringWidth(row[:strings.Index(row, "…")+len("…")]) != 80-railWidth-2 {
+		t.Errorf("header row should cut at the rail too: %q", row)
 	}
-	if got := r.counts(s, lipgloss.NewStyle()); !strings.Contains(got, "⏳1") {
-		t.Errorf("counts = %q, want ⏳1", got)
+	if rail(30) != 10 || rail(200) != railWidth {
+		t.Errorf("rail(30) = %d, rail(200) = %d", rail(30), rail(200))
+	}
+}
+
+func TestWindowTitle(t *testing.T) {
+	s := &Snapshot{}
+	if got := windowTitle(s, "abc"); got != "board: abc" {
+		t.Errorf("empty: %q", got)
+	}
+	s.Board.Pending = []Pending{{Text: "p"}}
+	if got := windowTitle(s, "abc"); got != "📥 board: abc" {
+		t.Errorf("pending: %q", got)
+	}
+	s.Decks = []DeckFile{{Deck: Deck{ID: "d", Round: 1}}}
+	if got := windowTitle(s, "abc"); got != "🙋 board: abc" {
+		t.Errorf("deck and pending: %q, want the deck prefix", got)
 	}
 }

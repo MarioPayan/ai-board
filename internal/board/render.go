@@ -24,6 +24,7 @@ type Renderer struct {
 	Options
 
 	st     styles
+	tint   bool // 256 colours or more: chips and age badges get a tinted background
 	mdKey  string
 	mdGlam *glamour.TermRenderer
 	mdMemo map[string]string
@@ -45,6 +46,8 @@ type styles struct {
 	done, skipped, accent, active, failed     lipgloss.Style
 	noteWaiting, noteFailed, noteExternal     lipgloss.Style
 	off, doneBand, ok                         lipgloss.Style
+	chip                                      lipgloss.Style    // a status line count
+	age                                       [3]lipgloss.Style // a pending item's age: under 1 h, from 1 h, from 4 h
 }
 
 // staleAfter is how old the newest file may be while the status is
@@ -61,7 +64,11 @@ func (r *Renderer) init() {
 	}
 	lr := lipgloss.NewRenderer(io.Discard)
 	if r.Color {
-		lr.SetColorProfile(lipgloss.DefaultRenderer().ColorProfile())
+		// termenv's detection: COLORTERM truecolor/24bit, or a TERM with
+		// 256color, is ANSI256 or richer
+		p := lipgloss.DefaultRenderer().ColorProfile()
+		lr.SetColorProfile(p)
+		r.tint = p == termenv.TrueColor || p == termenv.ANSI256
 	} else {
 		lr.SetColorProfile(termenv.Ascii)
 	}
@@ -86,6 +93,20 @@ func (r *Renderer) init() {
 		off:          s().Foreground(c("8")).Faint(true), // darker than dim: zero counts, empty slots, idle keys
 		doneBand:     s().Background(c("2")).Foreground(c("0")).Bold(true),
 		ok:           s().Foreground(c("2")),
+		chip:         s().Reverse(true),
+		age:          [3]lipgloss.Style{s().Foreground(c("8")), s().Foreground(c("3")), s().Foreground(c("1")).Bold(true)},
+	}
+	if r.tint {
+		// 256-colour tints, a background with a matching foreground: grey,
+		// yellow, red; darker shades on a dark background
+		tint := func(bg, fg string) lipgloss.Style { return s().Background(c(bg)).Foreground(c(fg)) }
+		if r.Dark {
+			r.st.chip = s().Background(c("237"))
+			r.st.age = [3]lipgloss.Style{tint("237", "250"), tint("58", "229"), tint("52", "217").Bold(true)}
+		} else {
+			r.st.chip = s().Background(c("254"))
+			r.st.age = [3]lipgloss.Style{tint("254", "240"), tint("229", "94"), tint("224", "124").Bold(true)}
+		}
 	}
 	r.mdMemo = map[string]string{}
 }
@@ -119,10 +140,10 @@ func (r *Renderer) Render(s *Snapshot, width int, now time.Time) Frame {
 	if s.Missing {
 		return Frame{Top: r.st.dim.Render("⏳ waiting for " + s.Dir)}
 	}
-	// the fixed area always has the same six lines: title, status, three
-	// slots and a rule
+	// the fixed area: title, status, the labelled groups (at most
+	// headerItems item rows) with the ✓ line for empty ones, and a rule
 	top := r.header(s, width, now)
-	top.addAll(r.slots(s, width, now))
+	top.addAll(r.groups(s, width, now))
 	top.add(r.st.rule.Render(strings.Repeat("─", width)))
 
 	var body block
@@ -246,10 +267,11 @@ func (r *Renderer) header(s *Snapshot, width int, now time.Time) block {
 	return b
 }
 
-// counts is `📥N ❌N 🤖N ⏳N ⚠️N`: items on you, failures (failed agents and
-// steps), running agents, external waits (external steps) and errors (board.json and every parse error). A
-// zero count is drawn darker, never left out, so the line keeps its shape.
-// Every part inherits base.
+// counts is the non-zero counts of `📥 ❌ 🤖 ⏳ ⚠️`: items on you,
+// failures (failed agents and steps), running agents, external waits
+// (external steps) and errors (board.json and every parse error); "" when
+// all are zero. Each is a chip (a tint with 256 colours, else reverse
+// video); inside a band (base has a background) they are plain text on it.
 func (r *Renderer) counts(s *Snapshot, base lipgloss.Style) string {
 	failed, running, external := 0, 0, 0
 	for _, a := range s.Agents {
@@ -267,27 +289,44 @@ func (r *Renderer) counts(s *Snapshot, base lipgloss.Style) string {
 			external++
 		}
 	}
-	errs := len(s.AgentErrs) + len(s.LogErrs) + deckErrs(s)
-	if s.BoardErr != nil {
-		errs++
-	}
-	for _, sec := range s.Sections {
-		if sec.Err != nil {
-			errs++
-		}
-	}
+	band := base.GetBackground() != (lipgloss.NoColor{})
 	var parts []string
 	for _, c := range []struct {
 		icon string
 		n    int
-	}{{"📥", len(s.Board.Pending) + unsentDecks(s)}, {"❌", failed}, {"🤖", running}, {"⏳", external}, {"⚠️", errs}} {
-		st := base
+	}{{"📥", len(s.Board.Pending) + unsentDecks(s)}, {"❌", failed}, {"🤖", running}, {"⏳", external}, {"⚠️", len(errItems(s))}} {
 		if c.n == 0 {
-			st = r.st.off.Inherit(base)
+			continue
 		}
-		parts = append(parts, st.Render(fmt.Sprintf("%s%d", c.icon, c.n)))
+		txt := fmt.Sprintf("%s%d", c.icon, c.n)
+		if band || !r.Color {
+			parts = append(parts, base.Render(txt))
+		} else {
+			parts = append(parts, r.st.chip.Render(" "+txt+" "))
+		}
 	}
 	return strings.Join(parts, base.Render(" "))
+}
+
+// errItems are every parse error: board.json, agents.jsonl, decks, sections
+// and log.jsonl.
+func errItems(s *Snapshot) []string {
+	var errs []string
+	if s.BoardErr != nil {
+		errs = append(errs, s.BoardErr.Error())
+	}
+	errs = append(errs, s.AgentErrs...)
+	for _, d := range s.Decks {
+		if d.Err != nil {
+			errs = append(errs, d.Err.Error())
+		}
+	}
+	for _, sec := range s.Sections {
+		if sec.Err != nil {
+			errs = append(errs, sec.Name+": "+sec.Err.Error())
+		}
+	}
+	return append(errs, s.LogErrs...)
 }
 
 // isStale reports whether a `working` board has not been written to for more
@@ -324,126 +363,212 @@ func elapsed(s *Snapshot, now time.Time) (time.Duration, bool) {
 	return end.Sub(first), true
 }
 
-// agentsShown is the number of header slots: rows for what needs attention,
-// whatever the board holds. The `a` key lists every agent in the body when
-// some agent does not fit in them.
-const agentsShown = 3
+// headerItems is the most item rows the header groups show in total; group
+// labels and the ✓ line do not count.
+const headerItems = 6
+
+// railWidth is the right column shared by header item rows and plan rows,
+// so ages, bars, durations and ↗ end on one edge. A 5-cell agent bar with
+// `12m/20m over` fits it; rail shrinks it on narrow widths.
+const railWidth = 18
+
+func rail(width int) int { return min(railWidth, width/3) }
 
 // slot is one header row: a table of icon | item | detail | right.
 type slot struct {
 	icon, item, detail, right string
 	link                      string // the item is a terminal hyperlink to it (color only)
+	more                      int    // items of its group cut after this row: a dim +N
 	iconSt, itemSt, detailSt  lipgloss.Style
 }
 
-// slots renders exactly agentsShown header rows, filled in priority order:
-// pending items, failures (failed agents, then failed steps), errors
-// (board.json, agents.jsonl), external waits (external steps), running
-// agents. When there are more items the last row ends with a dim `+N`; when
-// fewer, the free rows are blank.
-func (r *Renderer) slots(s *Snapshot, width int, now time.Time) []string {
-	var items []slot
+// group is a labelled header group; empty is its part of the ✓ line.
+type group struct {
+	label, empty string
+	items        []slot
+}
+
+// headerGroups are the header groups in order: ON YOU (pending items, then
+// decks), RUNNING (running agents, sorted), WAITING ON OTHERS (external
+// steps), FAILED (failed agents, then failed steps), ERRORS (parse errors).
+func (r *Renderer) headerGroups(s *Snapshot, now time.Time) []group {
+	var onYou, running, external, failed, errs []slot
 	for _, p := range s.Board.Pending {
-		// the text gets the whole row: a link is a `↗` and, in color, a
-		// hyperlink on the text, since a cut URL or path reads as nothing
-		it := slot{icon: "📥", item: p.Text, link: p.Link, itemSt: r.st.bold}
-		if p.Link != "" {
-			it.right = r.st.dim.Render("↗")
-		}
-		items = append(items, it)
+		onYou = append(onYou, r.pendingSlot(p, now))
 	}
-	items = append(items, r.deckSlots(s)...)
-	agents := sortAgents(s.Agents, now) // failed first
-	nRunning := 0
-	for _, a := range agents {
+	onYou = append(onYou, r.deckSlots(s)...)
+	for _, a := range sortAgents(s.Agents, now) { // failed first
 		if a.Failed {
-			items = append(items, r.agentSlot(a, now))
+			failed = append(failed, r.agentSlot(a, now))
 		} else {
-			nRunning++
+			running = append(running, r.agentSlot(a, now))
 		}
 	}
 	for _, st := range s.Board.Steps {
-		if st.State == "failed" {
-			items = append(items, slot{icon: "❌", item: st.Text, detail: st.Note, iconSt: r.st.err, itemSt: r.st.failed, detailSt: r.st.noteFailed})
+		switch st.State {
+		case "failed":
+			failed = append(failed, slot{icon: "❌", item: st.Text, detail: st.Note, iconSt: r.st.err, itemSt: r.st.failed, detailSt: r.st.noteFailed})
+		case "external":
+			it := slot{icon: "⏳", item: st.Text, detail: st.Note, link: st.Link, detailSt: r.st.noteExternal}
+			var right []string
+			if t, err := time.Parse(time.RFC3339, st.Started); err == nil {
+				right = append(right, fmtDur(now.Sub(t)))
+			}
+			if st.Link != "" {
+				right = append(right, "↗")
+			}
+			it.right = r.st.dim.Render(strings.Join(right, " "))
+			external = append(external, it)
 		}
 	}
-	var errs []string
-	if s.BoardErr != nil {
-		errs = append(errs, s.BoardErr.Error())
+	for _, e := range errItems(s) {
+		errs = append(errs, slot{icon: "⚠️", item: e, iconSt: r.st.err, itemSt: r.st.err})
 	}
-	errs = append(errs, s.AgentErrs...)
-	for _, d := range s.Decks {
-		if d.Err != nil {
-			errs = append(errs, d.Err.Error())
+	return []group{
+		{"ON YOU", "nothing on you", onYou},
+		{"RUNNING", "no agents", running},
+		{"WAITING ON OTHERS", "nothing external", external},
+		{"FAILED", "no failures", failed},
+		{"ERRORS", "no errors", errs},
+	}
+}
+
+// pendingSlot is a pending item: the text gets the whole row; a link is a
+// `↗` and, in color, a hyperlink on the text, since a cut URL or path reads
+// as nothing. With `added`, its age badge comes first on the right.
+func (r *Renderer) pendingSlot(p Pending, now time.Time) slot {
+	it := slot{icon: "📥", item: p.Text, link: p.Link, itemSt: r.st.bold}
+	var right []string
+	if t, err := time.Parse(time.RFC3339, p.Added); err == nil {
+		right = append(right, r.ageBadge(now.Sub(t)))
+	}
+	if p.Link != "" {
+		right = append(right, r.st.dim.Render("↗"))
+	}
+	it.right = strings.Join(right, " ")
+	return it
+}
+
+// ageBadge is a pending item's age: dim under 1 h, yellow from 1 h, red from
+// 4 h; a tinted background with 256 colours, else in brackets.
+func (r *Renderer) ageBadge(d time.Duration) string {
+	lvl := 0
+	switch {
+	case d >= 4*time.Hour:
+		lvl = 2
+	case d >= time.Hour:
+		lvl = 1
+	}
+	if r.tint {
+		return r.st.age[lvl].Render(" " + fmtDur(d) + " ")
+	}
+	return r.st.age[lvl].Render("[" + fmtDur(d) + "]")
+}
+
+// allocRows splits limit item rows across groups of n items, in order: one
+// row for every non-empty group first, so no category vanishes, then the
+// rest to the earliest groups.
+func allocRows(n []int, limit int) []int {
+	shown := make([]int, len(n))
+	left := limit
+	for i, k := range n {
+		if k > 0 && left > 0 {
+			shown[i], left = 1, left-1
 		}
 	}
-	for _, e := range errs {
-		items = append(items, slot{icon: "⚠️", item: e, iconSt: r.st.err, itemSt: r.st.err})
+	for i, k := range n {
+		add := min(k-shown[i], left)
+		shown[i], left = shown[i]+add, left-add
 	}
-	for _, st := range s.Board.Steps {
-		if st.State != "external" {
-			continue
-		}
-		it := slot{icon: "⏳", item: st.Text, detail: st.Note, link: st.Link, detailSt: r.st.noteExternal}
-		var right []string
-		if t, err := time.Parse(time.RFC3339, st.Started); err == nil {
-			right = append(right, fmtDur(now.Sub(t)))
-		}
-		if st.Link != "" {
-			right = append(right, "↗")
-		}
-		it.right = r.st.dim.Render(strings.Join(right, " "))
-		items = append(items, it)
+	return shown
+}
+
+// groups renders the header groups: for each non-empty one a dim
+// `LABEL · <N>` line with a dashed rule to the edge, then its item rows
+// (headerItems at most in total; a cut group's last row ends with a dim
+// `+N`); then one dim ✓ line naming every empty group, when there is one.
+func (r *Renderer) groups(s *Snapshot, width int, now time.Time) []string {
+	gs := r.headerGroups(s, now)
+	n := make([]int, len(gs))
+	for i, g := range gs {
+		n[i] = len(g.items)
 	}
-	for _, a := range agents[len(agents)-nRunning:] {
-		items = append(items, r.agentSlot(a, now))
-	}
-	if n := len(items) - agentsShown; n > 0 {
-		items = items[:agentsShown]
-		last := &items[agentsShown-1]
-		last.right = strings.TrimSpace(last.right + " " + r.st.dim.Render(fmt.Sprintf("+%d", n)))
+	shown := allocRows(n, headerItems)
+	var all []slot
+	for i := range gs {
+		gs[i].items = append([]slot(nil), gs[i].items[:shown[i]]...)
+		if k := n[i] - shown[i]; k > 0 {
+			gs[i].items[shown[i]-1].more = k
+		}
+		all = append(all, gs[i].items...)
 	}
 
-	// column widths: icons are two cells, the right column is right-aligned
-	// at the edge, the item column is as wide as its widest entry and the
+	// column widths: icons are two cells, the right column is the rail at
+	// the edge, the item column is as wide as its widest entry and the
 	// detail column takes what is left
-	var iw, dw, rw int
-	for _, it := range items {
+	var iw, dw int
+	hasRight := false
+	for _, it := range all {
 		iw = max(iw, ansi.StringWidth(it.item))
 		dw = max(dw, ansi.StringWidth(it.detail))
-		rw = max(rw, ansi.StringWidth(it.right))
+		hasRight = hasRight || it.right != "" || it.more > 0
 	}
-	rw = min(rw, width/2)
+	rw := rail(width)
 	room := width - 4 // icon and gap
-	if rw > 0 {
+	if hasRight {
 		room -= rw + 2
 	}
 	if dw > 0 {
 		iw = min(iw, max(room/2, room-2-dw))
 	}
 	iw = min(iw, room)
-	var out []string
-	for _, it := range items {
-		item := it.itemSt.Render(pad(it.item, iw, false))
-		if it.link != "" && r.Color {
-			item = ansi.SetHyperlink(hyperlinkURI(it.link)) + item + ansi.ResetHyperlink()
+	var out, empty []string
+	for i, g := range gs {
+		if n[i] == 0 {
+			empty = append(empty, g.empty)
+			continue
 		}
-		l := it.iconSt.Render(pad(it.icon, 2, false)) + "  " + item
-		if d := room - iw - 2; it.detail != "" && d > 0 {
-			l += "  " + it.detailSt.Render(trunc(it.detail, d))
+		head := fmt.Sprintf("%s · %d", g.label, n[i])
+		if d := width - ansi.StringWidth(head) - 1; d > 0 {
+			head += " " + strings.Repeat("╌", d)
 		}
-		if it.right != "" {
-			right := ansi.Truncate(it.right, rw, "…")
-			l += strings.Repeat(" ", max(0, width-ansi.StringWidth(l)-ansi.StringWidth(right))) + right
+		out = append(out, r.st.dim.Render(trunc(head, width)))
+		for _, it := range g.items {
+			out = append(out, r.slotLine(it, iw, room, rw, width))
 		}
-		out = append(out, strings.TrimRight(l, " "))
 	}
-	// unused slots stay as blank lines, so the header keeps its height; the
-	// zero counts on the status line already say which categories are empty
-	for len(out) < agentsShown {
-		out = append(out, "")
+	if len(empty) > 0 {
+		out = append(out, r.st.dim.Render(trunc("✓ "+strings.Join(empty, " · "), width)))
 	}
 	return out
+}
+
+// slotLine lays out one header item row: icon, item padded to iw, the detail
+// in what is left of room, and the right column in the rail (rw cells) at
+// the edge, a `+N` kept whole at its end.
+func (r *Renderer) slotLine(it slot, iw, room, rw, width int) string {
+	item := it.itemSt.Render(pad(it.item, iw, false))
+	if it.link != "" && r.Color {
+		item = ansi.SetHyperlink(hyperlinkURI(it.link)) + item + ansi.ResetHyperlink()
+	}
+	l := it.iconSt.Render(pad(it.icon, 2, false)) + "  " + item
+	if d := room - iw - 2; it.detail != "" && d > 0 {
+		l += "  " + it.detailSt.Render(trunc(it.detail, d))
+	}
+	right := it.right
+	if it.more > 0 {
+		more := fmt.Sprintf("+%d", it.more)
+		if right != "" {
+			right = ansi.Truncate(right, max(0, rw-len(more)-1), "…") + " "
+		}
+		right += r.st.dim.Render(more)
+	} else {
+		right = ansi.Truncate(right, rw, "…")
+	}
+	if right != "" {
+		l += strings.Repeat(" ", max(0, width-ansi.StringWidth(l)-ansi.StringWidth(right))) + right
+	}
+	return strings.TrimRight(l, " ")
 }
 
 // deckSlots are the header rows for decks: `🙋 Deck: <title> · <answered>/<total>`
@@ -550,37 +675,33 @@ func sortAgents(in []Agent, now time.Time) []Agent {
 }
 
 // agentsInBody reports whether `a` lists every agent in the scrolling body:
-// only when some agent did not make it into the header slots.
+// only when some agent did not make it into the header groups.
 func (r *Renderer) agentsInBody(s *Snapshot) bool {
 	return r.AllAgents && agentsHidden(s)
 }
 
-// agentsHidden reports whether an agent is left out of the header slots, by
-// the same order slots fills them: pending, failed agents, failed steps,
-// errors, external steps, running agents.
+// agentsHidden reports whether an agent is left out of the header groups,
+// by the same split groups makes: failed agents come first in FAILED.
 func agentsHidden(s *Snapshot) bool {
-	var failed, running, rest int
+	var failedAgents, running, failedSteps, external int
 	for _, a := range s.Agents {
 		if a.Failed {
-			failed++
+			failedAgents++
 		} else {
 			running++
 		}
 	}
 	for _, st := range s.Board.Steps {
-		if st.State == "failed" || st.State == "external" {
-			rest++
+		switch st.State {
+		case "failed":
+			failedSteps++
+		case "external":
+			external++
 		}
 	}
-	rest += len(s.AgentErrs) + deckErrs(s)
-	if s.BoardErr != nil {
-		rest++
-	}
-	pending := len(s.Board.Pending) + len(deckRows(s))
-	if running > 0 {
-		return pending+failed+rest+running > agentsShown
-	}
-	return pending+failed > agentsShown
+	onYou := len(s.Board.Pending) + len(deckRows(s))
+	shown := allocRows([]int{onYou, running, external, failedAgents + failedSteps, len(errItems(s))}, headerItems)
+	return shown[1] < running || shown[3] < failedAgents
 }
 
 // agents renders every agent, sorted, one per line, then any agents.jsonl
@@ -610,7 +731,7 @@ func (r *Renderer) agentTime(a Agent, now time.Time) string {
 	if frac > 1 {
 		bs = r.st.barOver
 	}
-	right := bs.Render(meter(frac, 10)) + " " + fmtDur(el) + "/" + fmtDur(exp)
+	right := bs.Render(meter(frac, 5)) + " " + fmtDur(el) + "/" + fmtDur(exp)
 	if frac > 1 {
 		right += " " + r.st.err.Render("over")
 	}
@@ -704,14 +825,12 @@ const noteSep = " — "
 // stepLine lays out `marker text — note … right` on one row of width cells.
 // Every piece inherits base, so a background covers the whole row.
 func (r *Renderer) stepLine(marker, text, note string, textSt, noteSt lipgloss.Style, right string, rightSt, base lipgloss.Style, width int) string {
+	// the right column is the rail shared with the header rows
+	right = ansi.Truncate(right, rail(width), "…")
 	rw := ansi.StringWidth(right)
-	if rw > width/2 {
-		right = ansi.Truncate(right, width/2, "…")
-		rw = ansi.StringWidth(right)
-	}
 	room := width - ansi.StringWidth(marker) - 1
 	if right != "" {
-		room -= rw + 2
+		room -= rail(width) + 2
 	}
 	text, note = fitStep(text, note, room)
 	left := marker + base.Render(" ") + textSt.Inherit(base).Render(text)

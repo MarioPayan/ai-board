@@ -148,7 +148,7 @@ func (m *model) pressD() tea.Cmd {
 	return tea.EnableMouseCellMotion
 }
 
-// DecisionIcon marks a deck waiting for answers: in the header slot, the
+// DecisionIcon marks a deck waiting for answers: in the header row, the
 // deck counter and the terminal title, so it is found at a glance.
 const DecisionIcon = "🙋"
 
@@ -176,16 +176,26 @@ func (m *model) dismiss() {
 	}
 }
 
+// windowTitle is the terminal title: `board: <name>`, prefixed `🙋 ` while
+// a deck's round has no answers file, else `📥 ` while a pending item
+// exists.
+func windowTitle(s *Snapshot, name string) string {
+	switch {
+	case len(unsent(s)) > 0:
+		return DecisionIcon + " board: " + name
+	case len(s.Board.Pending) > 0:
+		return "📥 board: " + name
+	}
+	return "board: " + name
+}
+
 // syncDeck keeps the deck view open while a deck waits for answers: it opens
 // the first one not closed by hand, moves on when the open one is sent or
 // removed, closes when none is left, and keeps the terminal title marked.
 func (m *model) syncDeck() tea.Cmd {
 	waiting := unsent(m.snap)
 	var cmds []tea.Cmd
-	title := "board: " + m.name
-	if len(waiting) > 0 {
-		title = DecisionIcon + " " + title
-	}
+	title := windowTitle(m.snap, m.name)
 	if title != m.title {
 		m.title = title
 		cmds = append(cmds, tea.SetWindowTitle(title))

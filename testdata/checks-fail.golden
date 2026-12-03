@@ -1,8 +1,6 @@
 🔵 Checks some fail                                             ⏱ 30m · ↻ 3m ago
-   Verifying  █████░░░░░ 1/2                                 📥0 ❌0 🤖0 ⏳0 ⚠️0
-
-
-
+   Verifying  █████░░░░░ 1/2
+✓ nothing on you · no agents · nothing external · no failures · no errors
 ────────────────────────────────────────────────────────────────────────────────
 📋 Plan ────────────────────────────────────────────────────────────────────────
 ✅ Implement                                                                 20m

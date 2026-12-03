@@ -1,8 +1,16 @@
 🟡 Board TUI                                                  ⏱ 1h00m · ↻ 3m ago
    Esperando tu OK  ███░░░░░░░ 2/6                           📥1 ❌2 🤖2 ⏳1 ⚠️2
+ON YOU · 1 ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
 📥  Aprobar el layout                                                          ↗
-❌  codex review                                                    failed 13:40
-❌  Instalar el hook   settings.json bloqueado                                +3
+RUNNING · 2 ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+🤖  repo-worker: TUI                                          █████ 40m/30m over
+🤖  Explore: hooks (retry)                                                   10m
+WAITING ON OTHERS · 1 ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+⏳  Implementar el visor en Go                   repo-worker
+FAILED · 2 ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+❌  codex review                                                 failed 13:40 +1
+ERRORS · 2 ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+⚠️  40-roto.table.json: unexpected end of JSON…                               +1
 ────────────────────────────────────────────────────────────────────────────────
 📋 Plan ────────────────────────────────────────────────────────────────────────
 ✅ Escribir SPEC.md                                                          15m

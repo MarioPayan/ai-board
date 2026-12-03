@@ -1,8 +1,10 @@
 🔵 Board visual pass                                          ⏱ 1h28m · ↻ 3m ago
-   Rendering goldens  █████░░░░░ 5/10                        📥0 ❌1 🤖0 ⏳1 ⚠️0
-❌  Commit                                pre-commit hook rejected gofmt
+   Rendering goldens  █████░░░░░ 5/10                                    ❌1 ⏳1
+WAITING ON OTHERS · 1 ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
 ⏳  Check the live frame under script(1)  waiting on the 5 s OSC 11 probe
-
+FAILED · 1 ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+❌  Commit                                pre-commit hook rejected gofmt
+✓ nothing on you · no agents · no errors
 ────────────────────────────────────────────────────────────────────────────────
 📋 Plan ────────────────────────────────────────────────────────────────────────
 ✅ Read SPEC.md and README.md                                                 4m

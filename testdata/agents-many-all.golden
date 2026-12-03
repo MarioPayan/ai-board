@@ -1,18 +1,25 @@
 🔵 Fan-out review                                             ⏱ 1h00m · ↻ 3m ago
-   Agents reviewing  ███░░░░░░░ 1/3                          📥0 ❌1 🤖7 ⏳1 ⚠️0
-❌  codex: second opinion                                           failed 13:50
+   Agents reviewing  ███░░░░░░░ 1/3                                  ❌1 🤖7 ⏳1
+RUNNING · 7 ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+🤖  reviewer: load.go                                         █████ 50m/20m over
+🤖  reviewer: charts.go                                       █████ 40m/30m over
+🤖  reviewer: render.go                                          ████░ 48m/1h00m
+🤖  reviewer: tui.go                                                      46m +3
+WAITING ON OTHERS · 1 ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
 ⏳  Review every package in parallel  8 subagents                            50m
-🤖  reviewer: load.go                                 ██████████ 50m/20m over +6
+FAILED · 1 ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+❌  codex: second opinion                                           failed 13:50
+✓ nothing on you · no errors
 ────────────────────────────────────────────────────────────────────────────────
 🤖 Agents ──────────────────────────────────────────────────────────────────────
 ❌ codex: second opinion                                            failed 13:50
-🤖 reviewer: load.go                                     ██████████ 50m/20m over
-🤖 reviewer: charts.go                                   ██████████ 40m/30m over
-🤖 reviewer: render.go                                      ████████░░ 48m/1h00m
+🤖 reviewer: load.go                                          █████ 50m/20m over
+🤖 reviewer: charts.go                                        █████ 40m/30m over
+🤖 reviewer: render.go                                           ████░ 48m/1h00m
 🤖 reviewer: tui.go                                                          46m
 🤖 reviewer: write.go                                                        35m
-🤖 reviewer: main.go                                          ███████░░░ 30m/45m
-🤖 gemini: second opinion                                     ███████░░░ 20m/30m
+🤖 reviewer: main.go                                               ███░░ 30m/45m
+🤖 gemini: second opinion                                          ███░░ 20m/30m
 
 📋 Plan ────────────────────────────────────────────────────────────────────────
 ✅ Split the diff by package                                                 10m
