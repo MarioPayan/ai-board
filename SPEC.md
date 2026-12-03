@@ -6,7 +6,7 @@ A terminal viewer for Claude Code session boards, with a decision panel. Claude 
 
 ```
 ~/.claude/boards/<session-id>/
-  board.json            Claude (whole file, or `ai-board step|status|pending|pr|run`): title, status, steps, pending
+  board.json            Claude (whole file, or `ai-board init|title|step|status|pending|pr|run`): title, status, steps, pending
   status.json           a Stop hook of your own: latest status, overrides board.json status when newer
   agents.jsonl          hooks + `ai-board agent`: running subagents (append-only)
   log.jsonl             hooks + `ai-board log`: events (append-only)
@@ -195,8 +195,11 @@ ai-board --once [--width N] [--expand] [--checks] [--agents] [--legend] [--deck 
 ai-board log [--kind K] <text>   append to log.jsonl of $CLAUDE_CODE_SESSION_ID
 ai-board agent start <id> <name> [--expect MIN]
 ai-board agent stop <id> [--failed]
+ai-board init <title> [--step TEXT]... [--active N] [--state S] [--text T] [--force] [--dir D]
+ai-board title <text> [--dir D]
 ai-board step <index|text-prefix> <state> [--note TEXT] [--link URL] [--dir D]
 ai-board step add <text> [--state S] [--dir D]
+ai-board step rename <index|text-prefix> <text> [--dir D]
 ai-board status <done|working|waiting|blocked> <text> [--dir D]
 ai-board pending add <text> [--link URL] [--dir D]
 ai-board pending rm <index|text> [--dir D]
@@ -213,7 +216,9 @@ ai-board hook                    read a Claude Code hook payload on stdin and ap
 
 `ai-board answers wait` polls (every second) for `answers/<deck-id>-r<round>.txt` and prints it, with one trailing newline, as soon as it exists, at once when it already does; the round is `--round`, or the round of the deck with that id in `decisions/` (read again on every poll), or 1. `--dir` is the board directory, default `$CLAUDE_CODE_SESSION_ID`'s. A session runs it in the background after writing a deck, so a Send wakes it. A deck id with a path separator is refused.
 
-`ai-board step` edits `board.json` in place of a whole-file write: it reads the file, changes one step and replaces it atomically (temp file, rename). Every field it does not change, including ones this spec does not name, is kept; keys are written in sorted order. A board.json that does not parse is left untouched and the command fails. The step is a 1-based index or a case-insensitive prefix of exactly one step's text. `<state>` is one of the `steps[].state` values. Moving into `active`, `waiting` or `external` sets `started` (RFC 3339, local offset) when it is unset; moving into `done`, `failed` or `skipped` sets `ended` (kept when the step was already in that state); moving into any unfinished state removes `ended`. `--note` / `--link` set those fields, and an empty value removes them. `ai-board step add` appends a step (`todo` unless `--state`), stamped the same way. `--dir` names the board directory; the default is `$CLAUDE_CODE_SESSION_ID`'s, created when missing.
+`ai-board step` edits `board.json` in place of a whole-file write: it reads the file, changes one step and replaces it atomically (temp file, rename). Every field it does not change, including ones this spec does not name, is kept; keys are written in sorted order. A board.json that does not parse is left untouched and the command fails. The step is a 1-based index or a case-insensitive prefix of exactly one step's text. `<state>` is one of the `steps[].state` values. Moving into `active`, `waiting` or `external` sets `started` (RFC 3339, local offset) when it is unset; moving into `done`, `failed` or `skipped` sets `ended` (kept when the step was already in that state); moving into any unfinished state removes `ended`. `--note` / `--link` set those fields, and an empty value removes them. `ai-board step add` appends a step (`todo` unless `--state`), stamped the same way. `ai-board step rename` sets the text of the step named the same way (the rest of the arguments, spaces allowed, not empty) and keeps its other fields, `started`, `ended`, `note` and `link` included. A step whose text starts with `add` or `rename` is not reachable by that prefix; use its index. `--dir` names the board directory; the default is `$CLAUDE_CODE_SESSION_ID`'s, created when missing.
+
+`ai-board init` starts a board: `title` (the rest of the arguments, spaces allowed, not empty), one `todo` step per `--step` in the order given, and `status` from `--state` (default `working`) and `--text` (default `Starting`). `--active N` makes the N-th step (1-based) `active`, stamped `started` like `ai-board step`. When board.json already exists it fails and writes nothing; with `--force` it replaces `title`, `steps` and `status` and keeps every other field (`pending`, `prs`, `running` and fields this spec does not name). `ai-board title` sets `title` and keeps everything else. Both edit board.json like `ai-board step`, with the same `--dir` default; a board.json that does not parse is left untouched and the command fails, `--force` included.
 
 `ai-board status` sets `status.state` (one of the `status.state` values) and `status.text` (the rest of the arguments, spaces allowed, not empty); other fields of `status` are kept. `ai-board pending add` appends `{text, link}` to `pending` (`link` only with a non-empty `--link`). `ai-board pending rm` removes the item named by a 1-based index or, when the argument is not a number, by its exact text (every item with that text; an error when there is none). All three edit board.json like `ai-board step`, with the same `--dir` default.
 
