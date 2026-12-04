@@ -71,6 +71,7 @@ func copyFixture(t *testing.T, src string, mtime time.Time) string {
 }
 
 func TestGolden(t *testing.T) {
+	t.Setenv("PR_BOARD_STORE", filepath.Join(t.TempDir(), "none.json")) // never this machine's PRs
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			clock, err := time.Parse(time.RFC3339, c.now)

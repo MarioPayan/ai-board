@@ -1,8 +1,11 @@
 package board
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -89,7 +92,7 @@ func TestModelProbe(t *testing.T) {
 	if v := ansi.Strip(m.View()); !strings.Contains(v, "?  web") {
 		t.Fatalf("before a probe:\n%s", v)
 	}
-	_, cmd := m.Update(probeMsg{"http://x": true})
+	_, cmd := m.Update(probeMsg{up: map[string]bool{"http://x": true}})
 	if v := ansi.Strip(m.View()); !strings.Contains(v, "✅ web") || cmd == nil {
 		t.Errorf("after a probe (and a next one scheduled):\n%s", v)
 	}
@@ -119,5 +122,38 @@ func TestPRsRender(t *testing.T) {
 	}
 	if strings.Contains(Once(&Snapshot{}, 80, time.Now(), Options{}), "PRs") {
 		t.Error("PRs heading without PRs")
+	}
+}
+
+// A PR the writer gave only as owner/name#n links to GitHub, and pr-board's
+// store overrides its state, CI and review with pr-board's own lights.
+func TestPRsLive(t *testing.T) {
+	store := filepath.Join(t.TempDir(), "prs.json")
+	os.WriteFile(store, []byte(`{"prs":[
+		{"repo":"o/a","number":1,"url":"https://github.com/o/a/pull/1","state":"OPEN","draft":true,"checks_total":3,"checks_pending":1,"requests":["x"]},
+		{"repo":"o/a","number":2,"state":"OPEN","checks_total":2,"checks_failing":["lint"],"review_decision":"APPROVED","reviews":[{"state":"CHANGES_REQUESTED"}]},
+		{"repo":"o/a","number":3,"state":"MERGED","reviews":[{"state":"APPROVED"}]}]}`), 0o644)
+	live := LivePRs(store)
+	want := map[int]PR{
+		1: {Repo: "o/a", N: 1, URL: "https://github.com/o/a/pull/1", State: "draft", CI: "pending", Review: "pending"},
+		2: {Repo: "o/a", N: 2, State: "open", CI: "fail", Review: "changes"},
+		3: {Repo: "o/a", N: 3, State: "merged", Review: "approved"},
+	}
+	for n, w := range want {
+		if got := live[fmt.Sprintf("o/a#%d", n)]; got != w {
+			t.Errorf("#%d = %+v, want %+v", n, got, w)
+		}
+	}
+	if LivePRs(filepath.Join(t.TempDir(), "none.json")) != nil {
+		t.Error("missing store should be nil")
+	}
+	r := &Renderer{Color: true, Options: Options{Live: live}}
+	r.init()
+	rows := r.prs(&Snapshot{Board: BoardFile{PRs: []PR{{Repo: "o/a", N: 2, State: "merged"}, {Repo: "o/b", N: 9}}}}, 60).lines
+	if !strings.Contains(rows[0], ansi.SetHyperlink("https://github.com/o/a/pull/2")) || !strings.Contains(ansi.Strip(rows[0]), "❌ 👎 ↗") || strings.Contains(ansi.Strip(rows[0]), "merged") {
+		t.Errorf("live row: %q", rows[0])
+	}
+	if !strings.Contains(rows[1], ansi.SetHyperlink("https://github.com/o/b/pull/9")) {
+		t.Errorf("unknown PR not linked: %q", rows[1])
 	}
 }

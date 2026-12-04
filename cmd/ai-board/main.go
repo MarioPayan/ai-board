@@ -136,7 +136,7 @@ func cmdView(args []string, stdout io.Writer) error {
 	if *once {
 		snap := board.Load(dir)
 		up := board.ProbeAll(snap.Board.Running) // once, 2 s at most
-		o := board.Options{Expand: *expand, AllChecks: *checks, AllAgents: *agents, Legend: *legend, Up: up}
+		o := board.Options{Expand: *expand, AllChecks: *checks, AllAgents: *agents, Legend: *legend, Up: up, Live: board.LivePRs(board.PRBoardStore())}
 		if *deck != "" {
 			out, err := board.OnceDeck(snap, *deck, *width, now, o)
 			if err != nil {

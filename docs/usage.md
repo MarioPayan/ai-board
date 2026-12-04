@@ -36,7 +36,7 @@ ai-board log [--kind commit|note|link] <text>  # append to the log
 ai-board agent start <id> <name> [--expect MIN]
 ai-board agent stop <id> [--failed]
 ai-board pr set <repo#n> [--title T] [--url U] [--state open|draft|merged|closed] [--ci pass|fail|pending] [--review approved|changes|pending]
-ai-board pr rm <repo#n>                        # PRs block: one row per PR, CI ✅❌⏳, review 👍👎👀
+ai-board pr rm <repo#n>                        # PRs block: one row per PR, CI ✅❌⏳, review 👍👎👀; state, CI and review come from pr-board's store when it has the PR, and owner/name#n links to GitHub
 ai-board run set <name> [--url U] [--cmd C] [--login HINT]   # Running block: ✅ up / ❌ down, probed every 30 s
 ai-board run rm <name>
 ai-board answers wait <deck-id> [--round N] [--dir D]   # block until the deck is answered, print the answers

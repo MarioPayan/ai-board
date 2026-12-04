@@ -37,7 +37,8 @@ type Options struct {
 	AllAgents bool // a, --agents: list every agent (in the body when one is not in the header slots)
 	Legend    bool // g, --legend: show the fixed plan-marker legend line
 
-	Up map[string]bool // running url → answered the last probe; absent: not probed
+	Up   map[string]bool // running url → answered the last probe; absent: not probed
+	Live map[string]PR   // repo#n → what pr-board last collected for it (LivePRs)
 }
 
 // Colours are ANSI 16-colour indices so the terminal theme decides the shade.
@@ -880,9 +881,13 @@ var (
 // review glyphs and `↗` when it has a url. The title is cut to fit;
 // merged and closed PRs are dim.
 func (r *Renderer) prs(s *Snapshot, width int) block {
-	cols := make([][4]string, len(s.Board.PRs))
-	var cw [4]int
+	prs := make([]PR, len(s.Board.PRs))
 	for i, p := range s.Board.PRs {
+		prs[i] = r.livePR(p)
+	}
+	cols := make([][4]string, len(prs))
+	var cw [4]int
+	for i, p := range prs {
 		cols[i] = [4]string{prStateText[p.State], prCIGlyph[p.CI], prReviewIcon[p.Review]}
 		if p.URL != "" {
 			cols[i][3] = "↗"
@@ -892,7 +897,7 @@ func (r *Renderer) prs(s *Snapshot, width int) block {
 		}
 	}
 	var b block
-	for i, p := range s.Board.PRs {
+	for i, p := range prs {
 		var parts []string
 		for j, c := range cols[i] {
 			if cw[j] > 0 {
@@ -915,6 +920,22 @@ func (r *Renderer) prs(s *Snapshot, width int) block {
 		b.add(strings.TrimRight(left+strings.Repeat(" ", max(0, width-lw-rw))+r.st.dim.Render(right), " "))
 	}
 	return b
+}
+
+// livePR overlays what pr-board last collected for p (state, CI and review
+// beat what the writer typed, since they come from GitHub) and, when no url
+// is known, links an `owner/name#n` ref to its GitHub pull request.
+func (r *Renderer) livePR(p PR) PR {
+	if l, ok := r.Live[fmt.Sprintf("%s#%d", p.Repo, p.N)]; ok {
+		p.State, p.CI, p.Review = l.State, l.CI, l.Review
+		if p.URL == "" {
+			p.URL = l.URL
+		}
+	}
+	if p.URL == "" && strings.Count(p.Repo, "/") == 1 {
+		p.URL = fmt.Sprintf("https://github.com/%s/pull/%d", p.Repo, p.N)
+	}
+	return p
 }
 
 // running renders one row per running entry: `✅` up, `❌` down or a dim

@@ -18,7 +18,10 @@ const debounce = 150 * time.Millisecond
 
 type tickMsg time.Time
 type fileMsg struct{}
-type probeMsg map[string]bool // running url → up
+type probeMsg struct {
+	up   map[string]bool // running url → up
+	live map[string]PR   // pr-board's PRs, see LivePRs
+}
 type probeTickMsg struct{}
 
 // probeEvery is how often the live viewer probes the running urls.
@@ -123,11 +126,11 @@ func (m *model) waitFile() tea.Cmd {
 	return func() tea.Msg { <-m.events; return fileMsg{} }
 }
 
-// probe probes the running urls off the UI goroutine; the urls are read
-// now, so the command never touches the model.
+// probe probes the running urls and rereads pr-board's store off the UI
+// goroutine; the urls are read now, so the command never touches the model.
 func (m *model) probe() tea.Cmd {
 	rs := m.snap.Board.Running
-	return func() tea.Msg { return probeMsg(ProbeAll(rs)) }
+	return func() tea.Msg { return probeMsg{ProbeAll(rs), LivePRs(PRBoardStore())} }
 }
 
 func (m *model) Init() tea.Cmd {
@@ -189,7 +192,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.layout()
 		return m, tea.Batch(m.waitFile(), m.syncDeck())
 	case probeMsg:
-		m.r.Up = msg
+		m.r.Up, m.r.Live = msg.up, msg.live
 		m.layout()
 		return m, tea.Tick(probeEvery, func(time.Time) tea.Msg { return probeTickMsg{} })
 	case probeTickMsg:
