@@ -434,7 +434,8 @@ func TestResendFromTheView(t *testing.T) {
 func TestLoadDecks(t *testing.T) {
 	dir := t.TempDir()
 	dec := func(name, content string) { write(t, filepath.Join(dir, "decisions", name), content) }
-	dec("10-ok.json", `{"id":"ok","title":"OK","round":3,"items":[{"n":1,"title":"x","kind":"confirm"}]}`)
+	// a confirm item has no options, and a decided item's are not checked (as in the web deck's validate)
+	dec("10-ok.json", `{"id":"ok","title":"OK","round":3,"items":[{"n":1,"title":"x","kind":"confirm"},{"n":2,"title":"y","options":[{"key":"A","title":"a"},{"key":"B","title":"b"}]},{"n":3,"title":"z","decided":"3A — z: a","options":[{"title":"a"}]}]}`)
 	dec("20-no-round.json", `{"id":"nr","items":[]}`)
 	dec("30-negative-round.json", `{"id":"neg","round":-4}`)
 	dec("40-cut-short.json", `{"id":"cut","items":[{"n":1,`)
@@ -442,6 +443,8 @@ func TestLoadDecks(t *testing.T) {
 	dec("60-no-id.json", `{"title":"nameless"}`)
 	dec("70-items-not-a-list.json", `{"id":"shape","items":{"n":1}}`)
 	dec("80-empty.json", ``)
+	dec("82-keyless-option.json", `{"id":"keyless","items":[{"n":1,"title":"x","kind":"confirm"},{"n":7,"title":"y","options":[{"key":"A","title":"a"},{"title":"b"}]}]}`)
+	dec("84-keys-not-in-order.json", `{"id":"order","items":[{"n":4,"title":"y","options":[{"key":"A","title":"a"},{"key":"A","title":"b"}]}]}`)
 	dec(".90-hidden.json", `{"id":"hidden"}`)
 	dec("notes.txt", `{"id":"txt"}`)
 	dec("dir.json/inner.json", `{"id":"inner"}`)
@@ -467,6 +470,12 @@ func TestLoadDecks(t *testing.T) {
 		{name: "60-no-id.json", err: true},
 		{name: "70-items-not-a-list.json", err: true},
 		{name: "80-empty.json", err: true},
+		{name: "82-keyless-option.json", err: true},
+		{name: "84-keys-not-in-order.json", err: true},
+	}
+	wantErr := map[string]string{
+		"82-keyless-option.json":    `decisions/82-keyless-option.json: item 7: option 2 has key "", want "B" (option keys run A, B, C…)`,
+		"84-keys-not-in-order.json": `decisions/84-keys-not-in-order.json: item 4: option 2 has key "A", want "B" (option keys run A, B, C…)`,
 	}
 	var got []row
 	for _, f := range s.Decks {
@@ -476,6 +485,9 @@ func TestLoadDecks(t *testing.T) {
 		} else if !strings.Contains(f.Err.Error(), "decisions/"+f.Name) {
 			t.Errorf("the error of %s does not name the file: %v", f.Name, f.Err)
 		}
+		if w := wantErr[f.Name]; w != "" && (f.Err == nil || f.Err.Error() != w) {
+			t.Errorf("%s: error %v, want %s", f.Name, f.Err, w)
+		}
 		if f.State.Choices == nil || f.State.Notes == nil {
 			t.Errorf("%s: a deck file needs a usable state, got %#v", f.Name, f.State)
 		}
@@ -484,8 +496,8 @@ func TestLoadDecks(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("decks:\n%+v\n--- want\n%+v", got, want)
 	}
-	if n := len(errItems(s)); n != 5 {
-		t.Errorf("%d errors reach the header, want the 5 broken decks: %v", n, errItems(s))
+	if n := len(errItems(s)); n != 7 {
+		t.Errorf("%d errors reach the header, want the 7 broken decks: %v", n, errItems(s))
 	}
 	if _, err := os.Stat(filepath.Join(filepath.Dir(dir), "escape-r1.txt")); err == nil {
 		t.Error("a deck id with path separators reached the file system")

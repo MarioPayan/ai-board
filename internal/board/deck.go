@@ -332,6 +332,24 @@ func AnswerBase(dir, id string, round int) string {
 
 var deckIDRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 
+// checkOptionKeys is the web builder's rule (validate in deck.mjs): the
+// options of an open choice item are keyed A, B, C… in order, so no key is
+// empty or repeated. A confirm item has no options of its own and a decided
+// item's are not asked.
+func checkOptionKeys(d *Deck) error {
+	for _, it := range d.Items {
+		if it.Decided != "" || it.Kind == "confirm" {
+			continue
+		}
+		for j, o := range it.Options {
+			if want := string(rune('A' + j)); o.Key != want {
+				return fmt.Errorf("item %d: option %d has key %q, want %q (option keys run A, B, C…)", it.N, j+1, o.Key, want)
+			}
+		}
+	}
+	return nil
+}
+
 func loadDecks(dir string, note func(string)) []DeckFile {
 	ents, err := os.ReadDir(filepath.Join(dir, "decisions"))
 	if err != nil {
@@ -351,6 +369,9 @@ func loadDecks(dir string, note func(string)) []DeckFile {
 		}
 		if err == nil && !deckIDRe.MatchString(f.Deck.ID) {
 			err = fmt.Errorf("id %q: want letters, digits, ., _ or -", f.Deck.ID)
+		}
+		if err == nil {
+			err = checkOptionKeys(&f.Deck)
 		}
 		if err != nil {
 			f.Err = fmt.Errorf("decisions/%s: %w", e.Name(), err)
