@@ -20,9 +20,11 @@ import (
 type deckView struct {
 	file     DeckFile
 	state    DeckState
-	cur      int // the decision on screen, an index into the open items; len(open) is the review
-	opt      int // the focused option of the decision, -1 when none
-	editing  int // the item whose text box is open (len(open) is the general note), -1 when none
+	cur      int  // the decision on screen, an index into the open items; len(open) is the review
+	opt      int  // the focused option of the decision, -1 when none
+	editing  int  // the item whose text box is open (len(open) is the general note), -1 when none
+	editN    int  // the number of that item: a deck rewritten under the box can move or remove the position
+	editGen  bool // the box is the general note
 	editWhat editKind
 	editKey  string // the option whose note is open, with editOptNote
 	ta       textarea.Model
@@ -241,11 +243,32 @@ func (m *model) refreshDeck() {
 		if c := min(m.dv.cur, len(d.Deck.OpenItems())); c != m.dv.cur {
 			m.dv.cur, m.dv.opt = c, -1
 		}
+		if m.dv.editing >= 0 { // the open box follows its item, not its position
+			m.dv.editing = len(d.Deck.OpenItems())
+			if i, _, ok := m.dv.editItem(); ok {
+				m.dv.editing = i
+				m.dv.setCur(i)
+			}
+		}
 		return
 	}
 }
 
 func (dv *deckView) open() []DeckItem { return dv.file.Deck.OpenItems() }
+
+// editItem is the open item the text box was opened on and its position,
+// found by number; false for the general note and for an item a rewrite
+// removed or decided.
+func (dv *deckView) editItem() (int, DeckItem, bool) {
+	if !dv.editGen {
+		for i, it := range dv.open() {
+			if it.N == dv.editN {
+				return i, it, true
+			}
+		}
+	}
+	return 0, DeckItem{}, false
+}
 
 // footLines is the height of the deck footer: two lines, six while a note
 // is open.
@@ -420,6 +443,9 @@ func (m *model) editText(i int, what editKind, key string) tea.Cmd {
 	dv.setCur(i)
 	dv.editing, dv.editWhat, dv.editKey = i, what, key
 	open := dv.open()
+	if dv.editGen = i >= len(open); !dv.editGen {
+		dv.editN = open[i].N
+	}
 	switch {
 	case i >= len(open):
 		dv.ta.SetValue(dv.state.General)
@@ -438,18 +464,22 @@ func (m *model) editText(i int, what editKind, key string) tea.Cmd {
 func (m *model) saveNote() {
 	dv := m.dv
 	v := strings.TrimSpace(dv.ta.Value())
-	open := dv.open()
+	n := dv.editN
 	switch {
-	case dv.editing >= len(open):
+	case dv.editGen:
 		dv.state.General = v
 	case dv.editWhat == editOther:
-		dv.state.setOther(open[dv.editing].N, v)
+		dv.state.setOther(n, v)
 	case dv.editWhat == editOptNote:
-		dv.state.setOptNote(open[dv.editing].N, dv.editKey, v)
+		dv.state.setOptNote(n, dv.editKey, v)
 	case v == "":
-		delete(dv.state.Notes, open[dv.editing].N)
+		delete(dv.state.Notes, n)
 	default:
-		dv.state.Notes[open[dv.editing].N] = v
+		dv.state.Notes[n] = v
+	}
+	if _, _, ok := dv.editItem(); !ok && !dv.editGen && v != "" {
+		// never another item's note: it stays under its own number, unsent
+		dv.status = m.r.st.noteWaiting.Render(fmt.Sprintf("item %d is no longer open: text kept in the draft, not sent", n))
 	}
 	m.saveDraft()
 }
@@ -766,8 +796,9 @@ func (m *model) deckFooter() string {
 	st := m.r.st
 	if dv.editing >= 0 {
 		name := "General notes"
-		if open := dv.open(); dv.editing < len(open) {
-			it := open[dv.editing]
+		if _, it, ok := dv.editItem(); !ok && !dv.editGen {
+			name = fmt.Sprintf("Item %d is no longer open", dv.editN)
+		} else if ok {
 			switch dv.editWhat {
 			case editOther:
 				name = fmt.Sprintf("Other for %d. %s", it.N, it.Title)
