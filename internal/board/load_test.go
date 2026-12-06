@@ -109,8 +109,14 @@ func TestLoadMissingAndEmpty(t *testing.T) {
 	if s.Missing || s.BoardErr == nil || len(s.Sections) != 0 || len(s.Decks) != 0 || len(s.Log) != 0 || len(s.Agents) != 0 {
 		t.Errorf("directories in place of files: %+v", s)
 	}
-	if out := Once(s, 80, loadNow, Options{}); !strings.Contains(out, "ERRORS · 1") {
-		t.Errorf("the unreadable board.json should be the one error:\n%s", out)
+	// board.json and the two JSONL files each render their own read error
+	// (readLines no longer drops one); status.json falls back, per SPEC.md
+	if len(s.AgentErrs) != 1 || len(s.LogErrs) != 1 {
+		t.Errorf("each unreadable JSONL file is one error: agents %q, log %q", s.AgentErrs, s.LogErrs)
+	}
+	if out := Once(s, 80, loadNow, Options{}); !strings.Contains(out, "ERRORS · 3") ||
+		!strings.Contains(out, "agents.jsonl: line 1: ") || !strings.Contains(out, "log.jsonl: line 1: ") {
+		t.Errorf("the unreadable board.json, agents.jsonl and log.jsonl should be the three errors:\n%s", out)
 	}
 }
 

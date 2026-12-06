@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -260,22 +261,30 @@ func effectiveStatus(board Status, boardMod time.Time, statusPath string) Status
 	return st
 }
 
-func readLines(path string, each func(n int, line []byte)) {
+// readLines calls each with every non-blank line of path, of any length, and
+// returns the error that stopped the read; a missing file is empty.
+func readLines(path string, each func(n int, line []byte)) error {
 	f, err := os.Open(path)
 	if err != nil {
-		return
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return err
 	}
 	defer f.Close()
-	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 64*1024), 4*1024*1024)
-	n := 0
-	for sc.Scan() {
-		n++
-		line := bytes.TrimSpace(sc.Bytes())
-		if len(line) == 0 {
-			continue
+	// No line cap: a scanner's limit would drop that line and every one after it.
+	r := bufio.NewReader(f)
+	for n := 1; ; n++ {
+		line, err := r.ReadBytes('\n')
+		if line = bytes.TrimSpace(line); len(line) > 0 {
+			each(n, line)
 		}
-		each(n, line)
+		if err == io.EOF {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("line %d: %w", n, err)
+		}
 	}
 }
 
@@ -292,7 +301,7 @@ func loadAgents(path string) ([]Agent, []string) {
 	var errs []string
 	var order []string
 	state := map[string]*Agent{}
-	readLines(path, func(n int, line []byte) {
+	rerr := readLines(path, func(n int, line []byte) {
 		var e agentEvent
 		if err := json.Unmarshal(line, &e); err != nil {
 			errs = append(errs, fmt.Sprintf("agents.jsonl:%d: %v", n, err))
@@ -329,6 +338,9 @@ func loadAgents(path string) ([]Agent, []string) {
 			errs = append(errs, fmt.Sprintf("agents.jsonl:%d: unknown event %q", n, e.Event))
 		}
 	})
+	if rerr != nil {
+		errs = append(errs, "agents.jsonl: "+rerr.Error())
+	}
 	var out []Agent
 	for _, id := range order {
 		if a, ok := state[id]; ok {
@@ -342,7 +354,7 @@ func loadAgents(path string) ([]Agent, []string) {
 func loadLog(path string) ([]LogEntry, []string) {
 	var errs []string
 	var out []LogEntry
-	readLines(path, func(n int, line []byte) {
+	rerr := readLines(path, func(n int, line []byte) {
 		var e LogEntry
 		if err := json.Unmarshal(line, &e); err != nil {
 			errs = append(errs, fmt.Sprintf("log.jsonl:%d: %v", n, err))
@@ -352,6 +364,9 @@ func loadLog(path string) ([]LogEntry, []string) {
 		e.seq = n
 		out = append(out, e)
 	})
+	if rerr != nil {
+		errs = append(errs, "log.jsonl: "+rerr.Error())
+	}
 	sort.SliceStable(out, func(i, j int) bool {
 		if !out[i].t.Equal(out[j].t) {
 			return out[i].t.After(out[j].t)

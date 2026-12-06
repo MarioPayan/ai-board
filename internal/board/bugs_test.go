@@ -6,6 +6,8 @@ import (
 	"testing"
 )
 
+// An option written without a key must not count as picked when nothing was
+// picked: the web deck's serialize() and progress() test `!state.choices[n]`.
 func TestProbeOptionWithoutKeyIsNotAPick(t *testing.T) {
 	d := Deck{ID: "k", Title: "Keys", Round: 1, Items: []DeckItem{
 		{N: 1, Title: "No keys", Options: []DeckOption{{Title: "First"}, {Title: "Second"}}},
@@ -31,6 +33,29 @@ func TestProbeOptionWithoutKeyIsNotAPick(t *testing.T) {
 	}
 }
 
+// A line too long for the scanner must not hide the lines after it.
+func TestProbeLongJSONLLine(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "log.jsonl")
+	write(t, p, `{"ts":"2026-10-26T13:00:00Z","text":"before"}`+"\n"+
+		`{"ts":"2026-10-26T13:01:00Z","text":"`+strings.Repeat("x", 5*1024*1024)+`"}`+"\n"+
+		`{"ts":"2026-10-26T13:02:00Z","text":"after"}`+"\n")
+	log, errs := loadLog(p)
+	var texts []string
+	for _, e := range log {
+		if len(e.Text) < 100 {
+			texts = append(texts, e.Text)
+		}
+	}
+	if len(log)+len(errs) < 3 {
+		t.Errorf("3 lines written, %d entries (%v) and %d errors read: the rest is dropped without a word", len(log), texts, len(errs))
+	}
+	if len(log) != 3 || len(errs) != 0 || strings.Join(texts, ",") != "after,before" {
+		t.Errorf("%d entries (%v) and errors %v, want all 3 lines read", len(log), texts, errs)
+	}
+}
+
+// A note typed on item 3 while the deck is rewritten with fewer open items
+// must not be saved as something else.
 func TestProbeNoteSavedAfterDeckShrinks(t *testing.T) {
 	m, _ := freshDeck(t)
 	deckPress(m, "tab", "tab", "n") // the note on item 3
@@ -48,6 +73,8 @@ func TestProbeNoteSavedAfterDeckShrinks(t *testing.T) {
 	}
 }
 
+// The same, when the item list changes under the open box: the note lands
+// on whichever item now has that position.
 func TestProbeNoteSavedAfterItemsMove(t *testing.T) {
 	m, _ := freshDeck(t)
 	deckPress(m, "tab", "n") // the note on item 2, "Ship the R key"
@@ -64,6 +91,8 @@ func TestProbePartialDraft(t *testing.T) {
 	t.Logf("partial draft: %#v", LoadDraft(p))
 }
 
+// The Other text and the note on an option follow their item too, and a box
+// whose item is gone says so and keeps the text under that item's number.
 func TestProbeOtherAndOptNoteFollowTheItem(t *testing.T) {
 	m, _ := freshDeck(t)
 	deckPress(m, "tab", "O") // Other on item 2
@@ -98,5 +127,31 @@ func TestProbeOtherAndOptNoteFollowTheItem(t *testing.T) {
 	sendDeck(m)
 	if got := panelAnswers(t, m); strings.Contains(got, "too late") || strings.Contains(got, "later") {
 		t.Errorf("text of a decided item was sent:\n%s", got)
+	}
+}
+
+// The same for agents.jsonl: an agent started after a very long line shows.
+func TestProbeLongAgentsLine(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "agents.jsonl")
+	write(t, p, `{"ts":"2026-10-26T13:00:00Z","event":"start","id":"a","name":"`+strings.Repeat("x", 5*1024*1024)+`"}`+"\n"+
+		`{"ts":"2026-10-26T13:01:00Z","event":"start","id":"b","name":"after"}`+"\n")
+	agents, errs := loadAgents(p)
+	if len(agents) != 2 || agents[1].Name != "after" || len(errs) != 0 {
+		t.Errorf("%d agents and errors %v, want both agents", len(agents), errs)
+	}
+}
+
+// A JSONL file that cannot be read renders its error, as a file that does
+// not parse does; a missing one is empty.
+func TestProbeUnreadableJSONL(t *testing.T) {
+	dir := t.TempDir() // reading a directory fails after it opens
+	if log, errs := loadLog(dir); len(log) != 0 || len(errs) != 1 || !strings.HasPrefix(errs[0], "log.jsonl: line 1: ") {
+		t.Errorf("log: %v, errors %q", log, errs)
+	}
+	if agents, errs := loadAgents(dir); len(agents) != 0 || len(errs) != 1 || !strings.HasPrefix(errs[0], "agents.jsonl: line 1: ") {
+		t.Errorf("agents: %v, errors %q", agents, errs)
+	}
+	if log, errs := loadLog(filepath.Join(dir, "none.jsonl")); len(log) != 0 || len(errs) != 0 {
+		t.Errorf("a missing file: %v, errors %q", log, errs)
 	}
 }
