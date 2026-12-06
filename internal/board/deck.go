@@ -77,7 +77,13 @@ func OptionsFor(it DeckItem, s DeckState) []DeckOption {
 	return slices.Concat(it.OptionsList(), s.Extra[it.N])
 }
 
+// optionFor is the option of it with that key. No key is no option, so an
+// item without a choice never matches an option written without a key: the
+// web template's serialize() and progress() test `!choice` first.
 func optionFor(it DeckItem, s DeckState, key string) (DeckOption, bool) {
+	if key == "" {
+		return DeckOption{}, false
+	}
 	for _, o := range OptionsFor(it, s) {
 		if o.Key == key {
 			return o, true

@@ -173,7 +173,7 @@ func (r *Renderer) renderDeck(f DeckFile, s DeckState, fc deckFocus, width int) 
 	for j, o := range OptionsFor(it, s) {
 		t := &deckTarget{item: i, opt: j}
 		dot, st := "○", lipgloss.NewStyle()
-		if s.Choices[it.N] == o.Key {
+		if o.Key != "" && s.Choices[it.N] == o.Key {
 			dot, st = r.st.ok.Render("●"), r.st.ok.Bold(true)
 		}
 		mark := "   "
