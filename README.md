@@ -19,9 +19,7 @@ go install github.com/MarioPayan/ai-board/cmd/ai-board@latest
 Needs Go 1.26 or newer; the binary lands in `$(go env GOPATH)/bin`, which must be on your
 `PATH` for the hooks below. Then three steps:
 
-1. **Watch.** Run `ai-board` in a pane next to Claude Code. It follows the newest board in
-   `~/.claude/boards/`; `ai-board <session-id>` picks one.
-2. **Wire the hooks**, so subagents and commits show up without Claude doing anything. In
+1. **Wire the hooks**, so subagents and commits show up without Claude doing anything. In
    `~/.claude/settings.json`:
 
    ```json
@@ -34,7 +32,7 @@ Needs Go 1.26 or newer; the binary lands in `$(go env GOPATH)/bin`, which must b
    }
    ```
 
-3. **Tell Claude to keep the board.** A paragraph in your `CLAUDE.md` does it:
+2. **Tell Claude to keep the board.** A paragraph in your `CLAUDE.md` does it:
 
    > Keep a board for this session with `ai-board`. Start it with
    > `ai-board init "<title>" --step "<step>" --step "<step>"` and set the status with
@@ -44,6 +42,10 @@ Needs Go 1.26 or newer; the binary lands in `$(go env GOPATH)/bin`, which must b
    > `ai-board pending add "<text>" [--link URL]` and clear it with `ai-board pending rm <n>`. Track PRs with `ai-board pr set` and
    > local servers with `ai-board run set`. Formats:
    > https://github.com/MarioPayan/ai-board/blob/main/SPEC.md
+
+3. **Watch.** Once a session has started its board, run `ai-board` in a pane next to Claude
+   Code. It follows the newest board in `~/.claude/boards/`; `ai-board <session-id>` picks
+   one. Before any session writes a board it exits with `no boards`.
 
 ## Why
 
